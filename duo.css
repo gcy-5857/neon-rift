@@ -12,7 +12,10 @@
 .operator .bio {background:linear-gradient(transparent,#0a0b0ff7 34%);padding:3.2rem 1.2rem 1.3rem;width:100%}
 .call {color:var(--tone);font:700 .78rem/1 var(--mono);letter-spacing:.14em}
 .call span {margin:0 .4em}
-.bio h3 {font-weight:800;font-size:2.35rem;margin:.12em 0 .28em;line-height:1.15;letter-spacing:.04em;color:var(--ivory)}
+.bio h3 {font-weight:800;font-size:2.35rem;margin:.12em 0 .22em;line-height:1.15;letter-spacing:.04em;color:var(--ivory)}
+.role-stats {display:flex;gap:.55rem;flex-wrap:wrap;margin:.25rem 0 .45rem;font-size:.74rem;color:var(--dim)}
+.role-stats span {padding:.18rem .48rem;background:#12141c;border:1px solid var(--stroke)}
+.role-stats b {color:var(--ivory);font-family:var(--mono);margin-left:.25em}
 .bio p {display:flex;gap:.6rem;color:#c7c2b9;font-size:.82rem;line-height:1.55;margin-top:.45em}
 .bio p b {flex:none;color:var(--tone);min-width:2.35em;font-family:var(--mono)}
 .armory {display:flex;flex-direction:column;gap:.95rem;min-width:0}
@@ -25,6 +28,13 @@
 .steps button.active,.tabs button.active {background:#1d202b}
 .roster {display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;flex:1}
 .roster.draft-roster {grid-template-columns:repeat(3,1fr);align-content:start}
+.roster.exclusive-skills {grid-template-columns:repeat(2,1fr);align-content:stretch;gap:.85rem}
+.exclusive-skills .member {align-items:stretch;justify-content:space-between;text-align:left}
+.skill-card-inner {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.85rem;padding:1.4rem 1.15rem 1rem;flex:1}
+.exclusive-skills .skill-sign {width:4.4rem;height:4.4rem;aspect-ratio:1;border:1px solid var(--stroke-hi);background:#0c0d12}
+.exclusive-skills .skill-sign svg {width:52%}
+.exclusive-skills .skill-sign small {bottom:-1.35rem;color:var(--tone)}
+.skill-card-desc {margin:.95rem 0 0;font-size:.83rem;line-height:1.62;color:#c7c2b9;text-align:center}
 .member {color:#c7c2b9;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#101218;border:1px solid var(--stroke);min-width:0;isolation:isolate;transition:border-color .14s}
 .member>i,.member>canvas {width:100%;aspect-ratio:1;display:block;object-fit:contain}
 .member>canvas {image-rendering:pixelated}

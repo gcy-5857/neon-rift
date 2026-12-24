@@ -41,24 +41,32 @@
   }
   const chargeTime=.8, gravity=1944, jumpSpeed=648
   const roles = [
-    {id:'ronin',name:'赛博武士',alias:'柒',desc:'三连击的末击伤害提高 35%。',weapon:'blade',skill:'pulse',color:'#ffeb38'},
-    {id:'hacker',name:'深网黑客',alias:'零鸦',desc:'主动技能冷却缩短 25%。',weapon:'disc',skill:'hack',color:'#45eaff'},
-    {id:'gunner',name:'枪手',alias:'热砂',desc:'普攻暴击率提高 15 个百分点，远距命中再加 15 个百分点。',weapon:'rifle',skill:'barrage',color:'#ff9044'},
-    {id:'tank',name:'重装铁卫',alias:'铸山',desc:'受到的伤害降低 30%。',weapon:'hammer',skill:'aegis',color:'#6f9bff'},
-    {id:'medic',name:'战地医生',alias:'白芷',desc:'普攻每命中 4 次，为生命最低的存活队员恢复 5 点。',weapon:'pistol',skill:'heal',color:'#64ffc0'},
-    {id:'ninja',name:'影刃刺客',alias:'夜隼',desc:'闪避冷却缩短 30%，完美闪避的残影伤害翻倍。',weapon:'katana',skill:'dance',color:'#bd89ff'},
-    {id:'engineer',name:'机械师',alias:'扳手',desc:'普攻每命中 4 次，自动发射一枚 36 点伤害的追踪弹。',weapon:'gauntlet',skill:'turret',color:'#e7dfac'},
-    {id:'gambler',name:'赌徒',alias:'红桃',desc:'每次命中有 20% 概率触发幸运，造成双倍伤害。',weapon:'pistol',skill:'dice',color:'#ff5386'}
+    {id:'ronin',name:'赛博武士',alias:'柒',hp:100,speed:1,dashDist:1,dashCd:1,weapon:'blade',skill:'pulse',skills:['pulse','iaido'],color:'#ffeb38',tag:'拔刀强攻 · 完闪刷新重击',desc:'三连末击伤害 +35%；完美闪避立刻重置重击冷却。'},
+    {id:'hacker',name:'深网黑客',alias:'零鸦',hp:90,speed:1.06,dashDist:1,dashCd:1,weapon:'disc',skill:'hack',skills:['hack','overload'],color:'#45eaff',tag:'全域控场 · 漏洞增伤',desc:'主动技能冷却 -25%；技能命中给目标挂 4 秒漏洞（受击伤害 +25%）。'},
+    {id:'gunner',name:'枪手',alias:'热砂',hp:90,speed:1.05,dashDist:1.2,dashCd:1,weapon:'rifle',skill:'barrage',skills:['barrage','snipe'],color:'#ff9044',tag:'远距狙杀 · 闪避补射',desc:'普攻暴击 +15%（远距 +30%）；每次闪避自动补射 24 伤点射。'},
+    {id:'tank',name:'重装铁卫',alias:'铸山',hp:145,speed:.86,dashDist:.85,dashCd:1.1,weapon:'hammer',skill:'aegis',skills:['aegis','ram'],color:'#6f9bff',tag:'重甲霸体 · 护盾冲撞',desc:'减伤 30%，持护盾时免受击打断；闪避冲撞沿途敌人造成 26 伤。'},
+    {id:'medic',name:'战地医生',alias:'白芷',hp:105,speed:1,dashDist:1,dashCd:1,weapon:'pistol',skill:'heal',skills:['heal','serum'],color:'#64ffc0',tag:'阵地续航 · 溢出转盾',desc:'普攻每 4 击治疗残血队友；治疗溢出自动转化为纳米护盾。'},
+    {id:'ninja',name:'影刃刺客',alias:'夜隼',hp:85,speed:1.18,dashDist:1.22,dashCd:.7,weapon:'katana',skill:'dance',skills:['dance','phantom'],color:'#bd89ff',tag:'极速背刺 · 残影翻倍',desc:'移速极快、闪避冷却 -30%、残影伤害翻倍；背后攻击必定暴击。'},
+    {id:'engineer',name:'机械师',alias:'扳手',hp:115,speed:.94,dashDist:.95,dashCd:1,weapon:'gauntlet',skill:'turret',skills:['turret','minefield'],color:'#e7dfac',tag:'阵地召唤 · 双联炮台',desc:'普攻每 4 击发 36 伤追踪弹；可同场 2 座炮台，重击命中触发炮台齐射。'},
+    {id:'gambler',name:'赌徒',alias:'红桃',hp:95,speed:1.08,dashDist:1.06,dashCd:1,weapon:'pistol',skill:'dice',skills:['dice','royal'],color:'#ff5386',tag:'高危幸运 · 连击加筹',desc:'20% 基础幸运，每 5 连击再 +5%；触发幸运时自动回复护盾。'}
   ]
   const skills = [
-    {id:'pulse',name:'电磁脉冲',desc:'近身震退并造成 70 点范围伤害。',cd:4.5},
-    {id:'hack',name:'全域破解',desc:'清除敌弹，全场造成 48 点伤害并短暂瘫痪敌人。',cd:6},
-    {id:'barrage',name:'轨道轰炸',desc:'连续 3 次追踪轰炸，每次造成 43 点范围伤害。',cd:6.2},
-    {id:'aegis',name:'过载护盾',desc:'全队获得 18 点护盾，近身震击造成 55 点伤害。',cd:8},
-    {id:'heal',name:'战地急救',desc:'为全体存活队员恢复 24 点生命，清除敌弹。',cd:9},
-    {id:'dance',name:'瞬影剑舞',desc:'无敌 0.8 秒，自动追斩附近目标 5 次，每次 28 点。',cd:6.5},
-    {id:'turret',name:'哨戒炮台',desc:'部署定点炮台，自动瞄准并发出 7 枚 20 点伤害的炮弹。',cd:7.5},
-    {id:'dice',name:'幸运骰',desc:'骰点越高，爆炸伤害越高。6 点造成 260 点伤害。幸运流派掷两次取高。',cd:5.8}
+    {id:'pulse',role:'ronin',name:'断层斩',desc:'近身电磁震退造成 70 点范围伤，0.38 秒后原地引爆二次断层斩（50 伤）。',cd:4.5},
+    {id:'iaido',role:'ronin',name:'红莲居合',desc:'短暂无敌并高速穿刺前方直线造成 95 伤，终点延迟引爆红莲剑气（45 伤）。',cd:5.2},
+    {id:'hack',role:'hacker',name:'全域破解',desc:'清除敌弹，全场造成 48 伤、短暂瘫痪敌人并挂上 4 秒过载漏洞。',cd:6},
+    {id:'overload',role:'hacker',name:'数据虹吸',desc:'向最多 4 名目标拉出 3 段连锁电弧（每次 26 伤）并挂漏洞，重置闪避且加速 1.5 秒。',cd:5.4},
+    {id:'barrage',role:'gunner',name:'轨道轰炸',desc:'向后撤步拉开身位，连续召唤 3 次追踪高爆轰炸（每次 45 点范围伤）。',cd:6.2},
+    {id:'snipe',role:'gunner',name:'超导贯杀',desc:'蓄能 0.14 秒后发射贯穿全场的必暴超导激光（145 伤），借后坐力后跃脱身。',cd:5.5},
+    {id:'aegis',role:'tank',name:'堡垒震击',desc:'全队获得 24 点护盾（断层 15），重砸地面造成 60 伤并震晕周围杂兵。',cd:7.5},
+    {id:'ram',role:'tank',name:'铁壁冲锋',desc:'获得 16 护盾（断层 10）并无敌架盾强突 280 距离，清弹并撞飞沿途敌人造成 115 伤。',cd:6.2},
+    {id:'heal',role:'medic',name:'生命力场',desc:'清弹并立刻恢复 18 血，在脚下展开 4.5 秒医疗力场，持续治疗队友并腐蚀敌人。',cd:9},
+    {id:'serum',role:'medic',name:'肾上腺注射',desc:'清弹并赋予全队 12 护盾与 4.5 秒狂飙（攻速 +35%、伤害 +25%），震伤近身敌人。',cd:7.2},
+    {id:'dance',role:'ninja',name:'瞬影剑舞',desc:'无敌 0.8 秒，在敌阵间高速追斩附近目标 5 次（每次 30 伤）。',cd:6.5},
+    {id:'phantom',role:'ninja',name:'影爆苦无',desc:'后跃瞬闪并扇形掷出 5 枚苦无（每枚 24 伤），命中敌人 0.55 秒后引爆影印（38 伤）。',cd:5},
+    {id:'turret',role:'engineer',name:'双联哨戒',desc:'部署 5.5 秒自动炮台（8 发 22 伤，最多 2 座）；若已有炮台则令全部炮台超载齐射。',cd:7.2},
+    {id:'minefield',role:'engineer',name:'磁暴地雷阵',desc:'在前方布设 3 枚感应磁暴雷（存在 7 秒），敌人靠近引爆造成 72 伤并击晕杂兵。',cd:6},
+    {id:'dice',role:'gambler',name:'命运轮盘',desc:'1–2 小爆返 60% 冷却；3–4 追踪扑克 4 连射；5 巨爆加护盾；6 超级大奖 260 伤并重置冷却！',cd:5.8},
+    {id:'royal',role:'gambler',name:'同花顺',desc:'扇形甩出 5 张穿透霓虹扑克（每张 32 伤），触发 2 次以上幸运额外降下 110 伤金筹码轰炸。',cd:5.6}
   ]
   const chips = [
     {id:'edge',name:'超频刃',tier:'common',desc:'普通攻击伤害提高 25%。'},
@@ -130,7 +138,7 @@
     return {
       kind, x, y, maxHp, hp:maxHp, dir:kind === 'hero' ? 1 : -1, phase:1,
       moving:false, attack:0, windup:0, dash:false, hurt:0, invuln:0,
-      action:null, cooldown:0, stun:0, recoil:0, pattern:0
+      action:null, cooldown:0, stun:0, recoil:0, pattern:0, vuln:0
     }
   }
 
@@ -144,19 +152,28 @@
     {name:'双生电网',ids:['mirror','chain'],desc:'闪电链的电弧也会触发幻影追击。'}
   ]
 
+  const maxHpFor = roleId => (roles.find(r => r.id===roleId) || roles[0]).hp
+  const roleSkills = roleId => {
+    const role = roles.find(r => r.id===roleId) || roles[0]
+    return skills.filter(s => role.skills.includes(s.id))
+  }
+
   function makePlayer(config,index,party,rift=false) {
     const role = roles.find(r => r.id===config.role) || roles[0]
     const weapon = weapons.find(w => w.id===config.weapon) || weapons.find(w => w.id===role.weapon)
-    const skill = skills.find(s => s.id===config.skill) || skills.find(s => s.id===role.skill)
+    // Skills are strictly bound to their character's exclusive pair.
+    const skill = skills.find(s => s.id===config.skill && role.skills.includes(s.id)) || skills.find(s => s.id===role.skill)
     const chips = new Set(config.chips || [])
     const id = config.id || 'p'+(index+1)
     const name = config.name || role.alias
+    const maxHp = role.hp
     const skillMax = skill.cd * (role.id==='hacker' ? .75 : 1) * (chips.has('infinite') ? .5 : 1)
-    const dashMax = (rift ? RIFT.player.dashCd : .85) * (role.id==='ninja' ? .7 : 1) * (chips.has('dash') ? .5 : 1)
+    const dashMax = (rift ? RIFT.player.dashCd : .85) * role.dashCd * (chips.has('dash') ? .5 : 1)
     const maxFlasks = rift ? (config.maxFlasks ?? RIFT.flask.max) : 0
     const flasks = rift ? clamp(config.flasks ?? RIFT.flask.start, 0, maxFlasks) : 0
     const hero = Object.assign(actor('hero',224+index*55,party?473+index*108:540),{
-      id,name,role:role.id,weapon:weapon.id,skill:skill.id,hp:clamp(config.hp??100,0,100),
+      id,name,role:role.id,weapon:weapon.id,skill:skill.id,maxHp,hp:clamp(config.hp??maxHp,0,maxHp),
+      speed:role.speed,dashDist:role.dashDist,adrenaline:0,haste:0,
       stage:0,chainTime:0,shield:0,skillCd:0,skillMax,dashCd:0,dashMax,
       z:0,vz:0,airborne:false,airUsed:false,jumpCd:0,charge:0,charging:false,
       heavyCd:0,heavyMax:moves[weapon.id].cd,move:'',pursuit:0,flasks,maxFlasks,drink:0
@@ -192,6 +209,8 @@
     static sets = sets
     static rift = RIFT
     static attackMeta = attackMeta
+    static maxHpFor = maxHpFor
+    static roleSkills = roleSkills
 
     constructor(options={}) {
       const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal'} = options
@@ -206,6 +225,7 @@
       this.zones = []
       this.projectiles = []
       this.turrets = []
+      this.fields = []
       this.enemies = []
       this.wave = 0
       this.waves = rooms[this.room].length
@@ -308,6 +328,7 @@
         }
       }
       this.updateTurrets(t)
+      this.updateFields(t)
       this.zones.length=0
       const heroes=this.players.map(p=>p.hero)
       for (const a of this.enemies) {
@@ -340,6 +361,7 @@
       a.invuln = Math.max(0, a.invuln - t)
       a.cooldown = Math.max(0, a.cooldown - t)
       a.stun = Math.max(0, a.stun - t)
+      if (a.vuln>0) a.vuln = Math.max(0, a.vuln - t)
       a.x += a.recoil*t
       a.recoil *= Math.exp(-13*t)
       limit(a)
@@ -384,6 +406,8 @@
       h.jumpCd=Math.max(0,h.jumpCd-t)
       h.pursuit=Math.max(0,h.pursuit-t)
       h.chainTime=Math.max(0,h.chainTime-t)
+      if (h.adrenaline>0) h.adrenaline=Math.max(0,h.adrenaline-t)
+      if (h.haste>0) h.haste=Math.max(0,h.haste-t)
       this.vertical(p,t)
       if (h.stun>0) return
 
@@ -405,23 +429,26 @@
         if (this.zones.some(z=>z.progress>=.75 && within(h,z))) {
           p.delayed.push({...ellipse(h.x,h.y,195,105),type:'echo',delay:.32})
           p.echoes++
+          if (p.role==='ronin') h.heavyCd=0
           this.emit('echo',h,{dir:h.dir})
         }
         if (!dx && !dy) dx=h.dir
         if (dx) h.dir=Math.sign(dx)
         ;[dx,dy]=norm(dx,dy)
-        h.action={type:'dash', dx, dy, elapsed:0, duration:.17, grazed:new Set()}
+        h.action={type:'dash', dx, dy, elapsed:0, duration:.17, grazed:new Set(), rammed:new Set()}
         h.invuln=Math.max(h.invuln,p.chips.has('shock') && p.chips.has('dash') ? .44 : (this.rift ? RIFT.player.dashInvuln : .29))
         h.dash=true
         h.attack=p.queue.dash=0
         h.dashCd=h.dashMax
         this.emit('dash',h,{dir:h.dir,dx,dy})
+        if (p.role==='gunner') this.fire(p,h,'pistol',24,560)
         if (p.chips.has('blink')) this.fire(p,h,'blink',54)
       } else if (p.queue.skill && !h.skillCd && !h.dash && !drinking) {
         this.clearMove(h)
         h.action={type:h.skill,elapsed:0,duration:.32}
         h.skillCd=h.skillMax*(p.chips.has('burst') && p.chips.has('charge') ? .7 :1)
-        h.invuln=Math.max(h.invuln,h.skill==='dance' ? .8 :.29)
+        const invulnMap={dance:.8,ram:.45,iaido:.38,phantom:.26}
+        h.invuln=Math.max(h.invuln,invulnMap[h.skill]??.29)
         p.queue.skill=0
         if (p.chips.has('singularity')) {
           for (const a of this.enemies) {
@@ -433,7 +460,7 @@
               a.attack=a.windup=0
             }
             this.beam(p,a,h,'singularity')
-            this.damage(p,a,this.rift && a.kind==='boss' ? 90*RIFT.chips.bossSkillScale : 90,true)
+            this.damage(p,a,this.rift && a.kind==='boss' ? 90*RIFT.chips.bossSkillScale : 90,true,'skill')
           }
         }
         this.cast(p,h,1)
@@ -474,16 +501,21 @@
       }
       if (h.dash) {
         const part=Math.min(t,act.duration-act.elapsed)/act.duration
-        h.x+=act.dx*174*part
-        h.y+=act.dy*130*part
+        h.x+=act.dx*174*h.dashDist*part
+        h.y+=act.dy*130*h.dashDist*part
         limit(h)
         if (p.chips.has('shock')) for (const a of this.enemies) {
           if (act.grazed.has(a)||Math.abs(a.x-h.x)>65||Math.abs(a.y-h.y)>45) continue
           act.grazed.add(a)
           this.damage(p,a,28)
         }
+        if (p.role==='tank') for (const a of this.enemies) {
+          if (act.rammed.has(a)||Math.abs(a.x-h.x)>72||Math.abs(a.y-h.y)>48) continue
+          act.rammed.add(a)
+          this.damage(p,a,26,true)
+        }
       } else {
-        const speed=act?.type==='flask' ? 0 : h.charging ? .38 : h.airborne ? .94 : act ? .48 : 1
+        const speed=(act?.type==='flask' ? 0 : h.charging ? .38 : h.airborne ? .94 : act ? .48 : 1)*h.speed*(h.haste>0 ? 1.3 : 1)
         h.x+=dx*330*t*speed
         h.y+=dy*224*t*speed
         if (act?.lunge) {
@@ -532,7 +564,7 @@
       if (h.airborne) h.airUsed=true
       h.pursuit=0
       h.stage=h.move?2:h.chainTime?h.stage%3+1:1
-      const speed=(p.chips.has('tempo')?1.25:1)*(p.chips.has('infinite')?1.35:1)
+      const speed=(p.chips.has('tempo')?1.25:1)*(p.chips.has('infinite')?1.35:1)*(h.adrenaline>0?1.35:1)
       const duration=(h.move ? .32 : w.period[h.stage-1])/speed
       h.chainTime=duration+.44
       p.queue.attack=0
@@ -627,6 +659,11 @@
           break
         }
       }
+      if (p.role==='engineer') {
+        for (const turret of this.turrets) if (turret.playerId===p.id && turret.life>0) {
+          this.fire(p,turret,'turret',turret.power,turret.range)
+        }
+      }
     }
 
     swing(p) {
@@ -698,11 +735,20 @@
 
     heal(p,target,points) {
       const h=target.hero
-      if (!h.hp || h.hp>=h.maxHp) return
-      const amount=Math.min(h.maxHp-h.hp,Math.round(points))
-      h.hp+=amount
-      p.healing+=amount
-      this.emit('heal',h,{targetId:target.id,amount},p)
+      if (!h.hp) return
+      const raw=Math.round(points)
+      const amount=Math.min(h.maxHp-h.hp,raw)
+      if (amount>0) {
+        h.hp+=amount
+        p.healing+=amount
+        this.emit('heal',h,{targetId:target.id,amount},p)
+      }
+      const overflow=raw-amount
+      if (p.role==='medic' && overflow>0) {
+        const cap=this.rift ? 20 : 35
+        const bonus=Math.min(Math.max(0,cap-h.shield),overflow)
+        if (bonus>0) h.shield+=bonus
+      }
     }
 
     shield(target,points) {
@@ -720,77 +766,273 @@
       this.emit('beam',origin,{tx:target.x,ty:target.y,weapon},p)
     }
 
-    fire(p,origin,weapon,power,range=Infinity) {
+    fire(p,origin,weapon,power,range=Infinity,source='effect') {
       const target=nearest(origin,this.enemies,a=>Math.hypot(a.x-origin.x,a.y-origin.y)<=range)
-      if (!target) return
+      if (!target) return false
       this.beam(p,origin,target,weapon)
-      this.damage(p,target,power)
+      this.damage(p,target,power,false,source)
+      return true
     }
 
     ring(p,z,effect) {
       this.emit('skill',z,{rx:z.rx,ry:z.ry,effect},p)
     }
 
-    area(p,pos,rx,ry,power,effect,heavy=false) {
+    area(p,pos,rx,ry,power,effect,heavy=false,source='effect') {
       const z=ellipse(pos.x,pos.y,rx,ry)
       this.ring(p,z,effect)
-      for (const a of this.enemies) if (within(a,z)) this.damage(p,a,power,heavy)
+      for (const a of this.enemies) if (within(a,z)) this.damage(p,a,power,heavy,source)
     }
 
-    bomb(p,target,power,radius) {
+    bomb(p,target,power,radius,source='effect') {
       this.beam(p,{x:target.x,y:70},target,'barrage')
-      this.area(p,target,132*radius,85*radius,power,'barrage')
+      this.area(p,target,132*radius,85*radius,power,'barrage',false,source)
     }
 
     cast(p,pos,scale) {
+      const h=p.hero
       const boost=p.chips.has('burst')
       const power=scale*(boost?1.4:1), radius=boost?1.25:1
-      switch (p.hero.skill) {
+      switch (h.skill) {
         case 'pulse':
-          this.area(p,pos,210*radius,100*radius,70*power,scale<1?'nova':'pulse',true)
+          this.area(p,pos,210*radius,100*radius,70*power,scale<1?'nova':'pulse',true,'skill')
+          p.delayed.push({type:'riftcut',x:pos.x,y:pos.y,power:50*power,radius,delay:.38})
           break
+        case 'iaido': {
+          const target=nearest(pos,this.enemies,a=>Math.abs(a.y-pos.y)<120)
+          if (target) h.dir=Math.sign(target.x-pos.x)||h.dir
+          const dist=300*radius
+          const start={x:pos.x,y:pos.y}
+          const endX=clamp(pos.x+h.dir*dist,62,1218)
+          if (scale>=1 && h.action) { h.action.lunge=endX-h.x; h.action.travel=.14 }
+          const end={x:endX,y:pos.y}
+          this.beam(p,start,end,'iaido')
+          this.ring(p,ellipse(end.x,end.y,110*radius,60*radius),'iaido')
+          for (const a of this.enemies) {
+            const dx=(a.x-start.x)*h.dir
+            if (dx>=-40 && dx<=Math.abs(endX-start.x)+55 && Math.abs(a.y-start.y)<68*radius) {
+              this.damage(p,a,95*power,true,'skill')
+            }
+          }
+          p.delayed.push({type:'iaido_burst',x:end.x,y:end.y,power:45*power,radius,delay:.42})
+          break
+        }
         case 'hack':
           this.ring(p,ellipse(pos.x,pos.y,340*radius,135*radius),'hack')
           this.projectiles.length=0
           for (const a of this.enemies) {
             this.beam(p,pos,a,'hack')
-            this.damage(p,a,48*power)
+            this.damage(p,a,48*power,false,'skill')
             this.stun(a,(a.kind==='boss' ? .55 :1.6)*scale)
           }
           break
+        case 'overload': {
+          this.ring(p,ellipse(pos.x,pos.y,210*radius,115*radius),'overload')
+          if (scale>=1) { h.dashCd=0; h.haste=Math.max(h.haste||0,1.5) }
+          for (let i=0;i<3;i++) p.delayed.push({type:'overload_arc',x:pos.x,y:pos.y,power:26*power,delay:i*.16})
+          break
+        }
         case 'barrage':
         case 'dance': {
-          const dance=p.hero.skill==='dance'
-          this.ring(p,ellipse(pos.x,pos.y,155*radius,95*radius),p.hero.skill)
+          const dance=h.skill==='dance'
+          if (!dance && scale>=1) h.recoil=-h.dir*260
+          this.ring(p,ellipse(pos.x,pos.y,155*radius,95*radius),h.skill)
           for (let i=0;i<(dance?5:3);i++) p.delayed.push({
-            type:p.hero.skill,x:pos.x,y:pos.y,power,radius,delay:i*(dance ? .13 :.27)
+            type:h.skill,x:pos.x,y:pos.y,power,radius,delay:i*(dance ? .13 :.26)
           })
           break
         }
-        case 'aegis':
-          for (const q of this.players) if (q.hero.hp>0) this.shield(q,18*power)
-          this.area(p,pos,188*radius,106*radius,55*power,'aegis',true)
+        case 'snipe': {
+          const target=nearest(pos,this.enemies,a=>Math.abs(a.y-pos.y)<140)
+          if (target) h.dir=Math.sign(target.x-pos.x)||h.dir
+          if (scale>=1) h.recoil=-h.dir*420
+          this.ring(p,ellipse(pos.x,pos.y,85,48),'snipe')
+          p.delayed.push({type:'snipe_shot',x:pos.x,y:pos.y,dir:h.dir,power:145*power,radius,delay:.14})
           break
+        }
+        case 'aegis': {
+          const sh=(this.rift ? 15 : 24)*power
+          for (const q of this.players) if (q.hero.hp>0) this.shield(q,sh)
+          const z=ellipse(pos.x,pos.y,205*radius,115*radius)
+          this.ring(p,z,'aegis')
+          for (const a of this.enemies) if (within(a,z)) {
+            this.damage(p,a,60*power,true,'skill')
+            if (a.kind!=='boss') this.stun(a,.9*scale)
+          }
+          break
+        }
+        case 'ram': {
+          this.shield(p,(this.rift ? 10 : 16)*power)
+          this.projectiles.length=0
+          const dist=280*radius
+          const start={x:pos.x,y:pos.y}
+          const endX=clamp(pos.x+h.dir*dist,62,1218)
+          if (scale>=1 && h.action) { h.action.lunge=endX-h.x; h.action.travel=.22 }
+          this.beam(p,start,{x:endX,y:pos.y},'ram')
+          this.ring(p,ellipse(endX,pos.y,130*radius,74*radius),'ram')
+          for (const a of this.enemies) {
+            const dx=(a.x-start.x)*h.dir
+            if (dx>=-35 && dx<=Math.abs(endX-start.x)+65 && Math.abs(a.y-start.y)<72*radius) {
+              this.damage(p,a,115*power,true,'skill')
+              if (a.kind!=='boss') a.recoil=h.dir*420
+            }
+          }
+          break
+        }
         case 'heal':
           this.projectiles.length=0
           for (const q of this.players) if (q.hero.hp>0) {
             this.ring(p,ellipse(q.hero.x,q.hero.y,105,58),'heal')
-            this.heal(p,q,24*power*(this.rift ? RIFT.chips.healScale : 1))
+            this.heal(p,q,18*power*(this.rift ? RIFT.chips.healScale : 1))
+          }
+          this.fields.push({
+            type:'healField',playerId:p.id,x:pos.x,y:pos.y,
+            rx:145*radius,ry:82*radius,life:4.5,maxLife:4.5,tick:.9,power
+          })
+          break
+        case 'serum': {
+          this.projectiles.length=0
+          const sh=(this.rift ? 8 : 12)*power
+          for (const q of this.players) if (q.hero.hp>0) {
+            this.shield(q,sh)
+            q.hero.adrenaline=Math.max(q.hero.adrenaline||0,4.5)
+            this.ring(p,ellipse(q.hero.x,q.hero.y,110,60),'serum')
+          }
+          this.area(p,pos,185*radius,96*radius,42*power,'serum',true,'skill')
+          break
+        }
+        case 'phantom': {
+          const target=nearest(pos,this.enemies)
+          if (target) h.dir=Math.sign(target.x-pos.x)||h.dir
+          if (scale>=1) h.recoil=-h.dir*320
+          this.ring(p,ellipse(pos.x,pos.y,90,50),'phantom')
+          const angles=[-.36,-.18,0,.18,.36]
+          const hitSet=new Set()
+          for (const ang of angles) {
+            const ex=clamp(pos.x+Math.cos(ang)*h.dir*420*radius,62,1218)
+            const ey=clamp(pos.y+Math.sin(ang)*240*radius,422,640)
+            this.beam(p,pos,{x:ex,y:ey},'phantom')
+            for (const a of this.enemies) {
+              if (a.hp<=0) continue
+              const dx=ex-pos.x, dy=ey-pos.y
+              const u=clamp(((a.x-pos.x)*dx+(a.y-pos.y)*dy)/(dx*dx+dy*dy||1),0,1)
+              if (Math.hypot(a.x-pos.x-dx*u,a.y-pos.y-dy*u)<44) {
+                this.damage(p,a,24*power,false,'skill')
+                hitSet.add(a)
+              }
+            }
+          }
+          for (const a of hitSet) if (a.hp>0) p.delayed.push({type:'shadow_mark',target:a,power:38*power,radius,delay:.55})
+          break
+        }
+        case 'turret': {
+          const own=this.turrets.filter(t=>t.playerId===p.id && t.life>0)
+          if (own.length) {
+            for (const turret of own) {
+              this.ring(p,ellipse(turret.x,turret.y,95,52),'turret')
+              this.fire(p,turret,'barrage',38*power,turret.range,'skill')
+            }
+          }
+          if (own.length>=2) own[0].life=0
+          this.ring(p,ellipse(pos.x,pos.y,66,36),'turret')
+          this.turrets.push({playerId:p.id,x:pos.x,y:pos.y,life:5.5,next:0,power:22*power,range:690*radius,shots:8})
+          break
+        }
+        case 'minefield': {
+          this.ring(p,ellipse(pos.x,pos.y,90,48),'minefield')
+          const offsets=[[135,0],[225,-58],[225,58]]
+          for (const [ox,oy] of offsets) {
+            const mx=clamp(pos.x+h.dir*ox,80,1200), my=clamp(pos.y+oy,430,630)
+            this.beam(p,pos,{x:mx,y:my},'minefield')
+            this.fields.push({
+              type:'mine',playerId:p.id,x:mx,y:my,rx:82*radius,ry:48*radius,
+              life:7,maxLife:7,arm:.35,power:72*power,radius
+            })
           }
           break
-        case 'turret':
-          this.ring(p,ellipse(pos.x,pos.y,66,36),'turret')
-          this.turrets.push({playerId:p.id,x:pos.x,y:pos.y,life:4.2,next:0,power:20*power,range:690*radius,shots:7})
-          break
+        }
         case 'dice': {
           const roll=()=>1+Math.floor(this.random()*6)
           const number=(p.luck || p.chips.has('fortune'))?Math.max(roll(),roll()):roll()
           const target=nearest(pos,this.enemies)||pos
-          this.emit('luck',pos,{amount:number,label:'骰点 '+number},p)
-          this.area(p,target,195*radius,110*radius,(number===6?260:20+number*21)*power,'dice',true)
+          const tag=number<=2?' · 返冷却':number<=4?' · 扑克连射':number===5?' · 护盾巨爆':' · 重置冷却!'
+          this.emit('luck',pos,{amount:number,label:'骰点 '+number+tag},p)
+          if (number<=2) {
+            this.area(p,target,175*radius,98*radius,65*power,'dice',true,'skill')
+            if (scale>=1) h.skillCd*=.4
+          } else if (number<=4) {
+            for (let i=0;i<4;i++) p.delayed.push({type:'card_shot',x:pos.x,y:pos.y,power:36*power,delay:i*.09})
+          } else if (number===5) {
+            this.shield(p,(this.rift ? 12 : 18)*power)
+            this.area(p,target,210*radius,118*radius,155*power,'dice',true,'skill')
+          } else {
+            this.area(p,target,240*radius,135*radius,260*power,'dice',true,'skill')
+            if (scale>=1) h.skillCd=Math.min(h.skillCd,.3)
+          }
+          break
+        }
+        case 'royal': {
+          const target=nearest(pos,this.enemies)
+          if (target) h.dir=Math.sign(target.x-pos.x)||h.dir
+          this.ring(p,ellipse(pos.x,pos.y,110,62),'royal')
+          const angles=[-.34,-.17,0,.17,.34]
+          let luckyCount=0
+          const beforeLuck=p.luckyProcs||0
+          for (const ang of angles) {
+            const ex=clamp(pos.x+Math.cos(ang)*h.dir*520*radius,62,1218)
+            const ey=clamp(pos.y+Math.sin(ang)*260*radius,422,640)
+            this.beam(p,pos,{x:ex,y:ey},'royal')
+            for (const a of this.enemies) {
+              if (a.hp<=0) continue
+              const dx=ex-pos.x, dy=ey-pos.y
+              const u=clamp(((a.x-pos.x)*dx+(a.y-pos.y)*dy)/(dx*dx+dy*dy||1),0,1)
+              if (Math.hypot(a.x-pos.x-dx*u,a.y-pos.y-dy*u)<46) {
+                this.damage(p,a,32*power,false,'skill')
+              }
+            }
+          }
+          luckyCount=(p.luckyProcs||0)-beforeLuck
+          if (luckyCount>=2) {
+            const target=nearest(pos,this.enemies)||pos
+            this.emit('luck',pos,{amount:6,label:'同花顺大奖!'},p)
+            p.delayed.push({type:'royal_drop',x:target.x,y:target.y,power:110*power,radius,delay:.25})
+          }
           break
         }
       }
+    }
+
+    updateFields(t) {
+      for (const f of this.fields) {
+        f.life-=t
+        const p=this.players.find(q=>q.id===f.playerId)
+        if (!p || p.hero.hp<=0) { f.life=0; continue }
+        if (f.type==='healField') {
+          if ((f.tick-=t)<=0) {
+            f.tick+=.9
+            this.ring(p,ellipse(f.x,f.y,f.rx,f.ry),'heal')
+            for (const q of this.players) if (q.hero.hp>0 && within(q.hero,f)) {
+              this.heal(p,q,(this.rift ? 2.5 : 5)*f.power)
+            }
+            for (const a of this.enemies) if (a.hp>0 && within(a,f)) {
+              this.damage(p,a,18*f.power,false,'skill')
+            }
+          }
+        } else if (f.type==='mine') {
+          if (f.arm>0) { f.arm-=t; continue }
+          const triggered=f.life<=0 || this.enemies.some(a=>a.hp>0 && within(a,f))
+          if (triggered) {
+            f.life=0
+            const blast=ellipse(f.x,f.y,130*f.radius,74*f.radius)
+            this.ring(p,blast,'minefield')
+            for (const a of this.enemies) if (a.hp>0 && within(a,blast)) {
+              this.damage(p,a,f.power,true,'skill')
+              if (a.kind!=='boss') this.stun(a,.7)
+            }
+          }
+        }
+      }
+      this.fields=this.fields.filter(f=>f.life>0)
     }
 
     updateTurrets(t) {
@@ -800,7 +1042,7 @@
         if (p.hero.hp<=0) turret.life=0
         if (turret.life>0 && turret.shots && (turret.next-=t)<=0) {
           this.fire(p,turret,'turret',turret.power,turret.range)
-          turret.next+=.6
+          turret.next+=.62
           turret.shots--
         }
       }
@@ -830,14 +1072,50 @@
             this.damage(p,d.target,d.power,true)
           }
           break
+        case 'riftcut':
+          this.area(p,d,230*d.radius,110*d.radius,d.power,'pulse',true,'skill')
+          break
+        case 'iaido_burst':
+          this.area(p,d,145*d.radius,82*d.radius,d.power,'iaido',true,'skill')
+          break
+        case 'overload_arc': {
+          const targets=this.enemies.filter(a=>a.hp>0)
+            .sort((a,b)=>Math.hypot(a.x-p.hero.x,a.y-p.hero.y)-Math.hypot(b.x-p.hero.x,b.y-p.hero.y))
+            .slice(0,4)
+          let prev=p.hero
+          for (const a of targets) {
+            this.beam(p,prev,a,'overload')
+            this.damage(p,a,d.power,false,'skill')
+            prev=a
+          }
+          break
+        }
+        case 'snipe_shot': {
+          const end={x:clamp(d.x+d.dir*1220,62,1218),y:d.y}
+          this.beam(p,d,end,'snipe')
+          for (const a of this.enemies) {
+            const dx=(a.x-d.x)*d.dir
+            if (dx>=-30 && Math.abs(a.y-d.y)<58*d.radius) this.damage(p,a,d.power,true,'skill',true)
+          }
+          break
+        }
+        case 'shadow_mark':
+          if (d.target.hp>0) this.area(p,d.target,115*d.radius,66*d.radius,d.power,'phantom',true,'skill')
+          break
+        case 'card_shot':
+          this.fire(p,p.hero,'dice',d.power,620,'skill')
+          break
+        case 'royal_drop':
+          this.bomb(p,d,d.power,d.radius,'skill')
+          break
         case 'nova': this.cast(p,d,.7); break
         case 'echo': this.area(p,d,d.rx,d.ry,p.role==='ninja'?96:48,'echo'); break
         case 'barrage': {
           const a=nearest(d,this.enemies)
-          if (a) this.bomb(p,a,43*d.power,d.radius)
+          if (a) this.bomb(p,a,45*d.power,d.radius,'skill')
           break
         }
-        case 'dance': this.fire(p,d,'dance',28*d.power,310*d.radius); break
+        case 'dance': this.fire(p,d,'dance',30*d.power,330*d.radius,'skill'); break
         case 'mirror':
         case 'double': {
           if (d.target.hp<=0) break
@@ -860,12 +1138,15 @@
     }
 
     luckyMultiplier(p) {
-      if (!p.luck && !p.chips.has('fortune')) return 1
-      if (!(p.misses>=4 && p.chips.has('fortune')) && this.random()>=p.luck) {
+      const rate=p.luck+(p.role==='gambler' ? Math.min(.2,Math.floor(p.combo/5)*.05) : 0)
+      if (!rate && !p.chips.has('fortune')) return 1
+      if (!(p.misses>=4 && p.chips.has('fortune')) && this.random()>=rate) {
         p.misses++
         return 1
       }
       p.misses=0
+      p.luckyProcs=(p.luckyProcs||0)+1
+      if (p.role==='gambler') this.shield(p,this.rift ? 2 : 4)
       const top=this.rift ? RIFT.chips.jackpotMax : 7
       let bonus=p.chips.has('jackpot')?(this.random()<.25?top:3):2
       if (p.chips.has('lucky') && p.chips.has('fortune')) bonus*=2
@@ -873,7 +1154,7 @@
       return bonus
     }
 
-    damage(p,a,power,heavy=false,source='effect') {
+    damage(p,a,power,heavy=false,source='effect',forceCrit=false) {
       if (a.invuln || a.hp<=0) return false
       const h=p.hero,chips=p.chips
       let rate=chips.has('crit') ? .35 :.1
@@ -881,7 +1162,11 @@
         if (p.role==='gunner') rate+=Math.abs(a.x-h.x)>240 ? .3 :.15
         if (heavy && chips.has('edge') && chips.has('tempo')) rate=1
       }
-      const crit=this.random()<rate
+      const backstab=p.role==='ninja' && (h.x-a.x)*a.dir<0
+      const crit=forceCrit || backstab || this.random()<rate
+      if (a.vuln>0) power*=1.25
+      if (h.adrenaline>0) power*=1.25
+      if (p.role==='hacker' && source==='skill') a.vuln=Math.max(a.vuln||0,4)
       if (chips.has('combo')) power*=1+.04*Math.min(10,p.combo)
       if (chips.has('fury') && h.hp<=50) power*=2
       const raw=Math.round(power*(crit?1.75:1)*this.luckyMultiplier(p))
@@ -937,6 +1222,7 @@
     wound(p,amount,dir,source=null) {
       const h=p.hero
       if (h.invuln>0 || h.hp<=0) return
+      const hadShield=h.shield>0
       const wasDrinking=h.action?.type==='flask'
       amount=Math.round(amount*(p.chips.has('armor') ? .75 :1)*(p.role==='tank' ? .7 :1)*(this.rift && p.chips.has('infinite') ? RIFT.chips.infiniteVuln :1))
       const absorbed=Math.min(amount,h.shield)
@@ -946,14 +1232,17 @@
       const key=source||'unknown'
       if (amount>0) p.taken[key]=(p.taken[key]||0)+amount
       h.invuln=this.rift ? RIFT.player.invuln : .83
-      h.stun=this.rift ? RIFT.player.stun : .16
       h.hurt=1
-      h.action=null
-      this.clearMove(h)
-      h.pursuit=0
-      h.moving=h.dash=false
-      h.recoil=dir*410
-      h.attack=h.chainTime=p.combo=p.comboLife=0
+      const poise=p.role==='tank' && hadShield && h.hp>0 && !wasDrinking
+      if (!poise) {
+        h.stun=this.rift ? RIFT.player.stun : .16
+        h.action=null
+        this.clearMove(h)
+        h.pursuit=0
+        h.moving=h.dash=false
+        h.recoil=dir*410
+        h.attack=h.chainTime=p.combo=p.comboLife=0
+      }
       this.freeze=.075/this.players.length
       if (wasDrinking) this.emit('flask',h,{state:'broken',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
       this.emit('hit',h,{target:'hero',amount,absorbed,crit:false,dir,source:key})
@@ -1033,9 +1322,11 @@
       }
       const distance = Math.hypot(dx,dy)
       if (distance < 3) return
+      const slowed = this.fields.some(f=>f.type==='healField' && within(a,f))
+      const pace = slowed ? speed*.65 : speed
       a.moving = true
-      a.x += speed * t * dx/distance
-      a.y += speed * t * dy/distance * .73
+      a.x += pace * t * dx/distance
+      a.y += pace * t * dy/distance * .73
       limit(a)
     }
 

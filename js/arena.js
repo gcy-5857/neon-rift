@@ -86,7 +86,7 @@
     ctx.restore()
   }
 
-  const abilityColors={hack:'#36ffc6',aegis:'#679dff',heal:'#78ffab',dance:'#d390ff',barrage:'#ffb047',dice:'#ff66bb',blast:yellow,storm:yellow,singularity:'#ca70ff',mirror:'#e993ff',knife:'#ffa971',pistol:'#ffaa54',rifle:'#ffdf77',turret:'#ffdb58',slam:'#ffb249',hammer:'#ff8036',disc:'#b688ff'}
+  const abilityColors={hack:'#36ffc6',overload:'#45eaff',iaido:'#ff4769',snipe:'#ff9c38',ram:'#6f9bff',serum:'#7dffb8',phantom:'#c584ff',minefield:'#ffca4b',royal:'#ff5894',aegis:'#679dff',heal:'#78ffab',dance:'#d390ff',barrage:'#ffb047',dice:'#ff66bb',blast:yellow,storm:yellow,singularity:'#ca70ff',mirror:'#e993ff',knife:'#ffa971',pistol:'#ffaa54',rifle:'#ffdf77',turret:'#ffdb58',slam:'#ffb249',hammer:'#ff8036',disc:'#b688ff'}
   const powerColors={blade:'#6ffff4',spear:'#42dcff',gauntlet:'#ffe746',katana:'#ff407d',
     pistol:'#ff9942',rifle:'#7deaff',hammer:'#ff8036',disc:'#b688ff'}
   const moveColors={air:'#8bfaff',pursuit:'#83aaff',slam:'#ffb249'}
@@ -105,7 +105,7 @@
   }
   function ray(ctx,e,p){
     const c=abilityColors[e.weapon]||powerColors[e.weapon]||cyan,dx=e.tx-e.x,dy=e.ty-e.y+(e.z||0)
-    const long=['barrage','storm','rifle'].includes(e.weapon)
+    const long=['barrage','storm','rifle','snipe','iaido','ram'].includes(e.weapon)
     ctx.translate(0,-54-(e.z||0))
     ctx.globalCompositeOperation='lighter'
     if(e.weapon==='disc'){
@@ -114,7 +114,7 @@
       ellipse(ctx,x,y,20,7,c,3)
       ellipse(ctx,x,y,15,4,white,2)
     }
-    const arc=['storm','chain','hack'].includes(e.weapon)
+    const arc=['storm','chain','hack','overload'].includes(e.weapon)
     for(const thick of [true,false]){
       ctx.beginPath()
       ctx.moveTo(0,0)
@@ -186,6 +186,12 @@
       ctx.translate(0,-Math.round(height))
     }
     if(a.charging)chargeAura(ctx,a,t)
+    if(isHero&&a.adrenaline>0){
+      ctx.save()
+      ctx.globalCompositeOperation='lighter'
+      glow(ctx,0,-48,58,'#ffd84f55')
+      ctx.restore()
+    }
     if(isHero&&a.drink>0){
       ctx.save()
       ctx.globalCompositeOperation='lighter'
@@ -237,6 +243,10 @@
       }
     }else{
       if(!isBoss)bar(ctx,-28,top,56,5,a.hp/a.maxHp,red)
+      if(a.vuln>0){
+        rect(ctx,-22,top-16,44,12,'#061a24e6')
+        text(ctx,'漏洞',0,top-10,10,'#45eaff','center')
+      }
       if(a.windup){
         const x=isBoss?0:39,y=isBoss?top:top+1
         glow(ctx,x,y,28,'#ff072a98')
@@ -801,9 +811,10 @@
       ctx.restore()
       text(ctx,h.name,118,47,19)
       text(ctx,'/  '+b.weapon.name,168,48,14,'#bac9db')
-      text(ctx,h.hp+' / 100',340,48,17,h.hp<30?red:white,'right',true)
-      bar(ctx,118,68,222,13,h.hp/100,h.hp<30?red:yellow,10)
-      if(h.shield>0)bar(ctx,118,86,222,4,Math.min(1,h.shield/100),cyan)
+      const hpMax=h.maxHp||100
+      text(ctx,h.hp+' / '+hpMax,340,48,17,h.hp/hpMax<.3?red:white,'right',true)
+      bar(ctx,118,68,222,13,h.hp/hpMax,h.hp/hpMax<.3?red:yellow,10)
+      if(h.shield>0)bar(ctx,118,86,222,4,Math.min(1,h.shield/60),cyan)
       if(this.room==='practice'){
         this.practiceHud(ctx,b)
       }else{
@@ -884,8 +895,9 @@
         portrait(ctx,h,x+11,28,62)
         text(ctx,keyName(p.id)+'  '+[...p.name].slice(0,5).join(''),x+83,41,16,c)
         text(ctx,(best>0&&stats.score===best?'★ ':'')+(stats.score||0)+' 分',x+303,41,17,white,'right')
-        bar(ctx,x+83,61,159,12,h.hp/100,h.hp<30?red:c,10)
-        if(h.shield)bar(ctx,x+83,78,159,4,Math.min(1,h.shield/100),cyan)
+        const hpMax=h.maxHp||100
+        bar(ctx,x+83,61,159,12,h.hp/hpMax,h.hp/hpMax<.3?red:c,10)
+        if(h.shield)bar(ctx,x+83,78,159,4,Math.min(1,h.shield/60),cyan)
         text(ctx,h.hp||'倒地',x+303,68,16,h.hp?white:red,'right')
         text(ctx,skillName(h)+'  '+(h.skillCd?h.skillCd.toFixed(1)+'s':'就绪'),x+12,101,14,white)
         text(ctx,'连击 '+p.combo+'　击破 '+stats.kills,x+302,101,14,c,'right')
@@ -927,6 +939,22 @@
         if(a.kind==='hero')ellipse(ctx,a.x,a.y,width,10,memberColor(a.id)+'aa',1.6)
       }
       for(const z of b.zones)zone(ctx,z)
+      for(const f of (b.fields||[])){
+        ctx.save();ctx.translate(f.x,f.y)
+        if(f.type==='healField'){
+          const pulse=.85+.15*Math.sin(this.time*6)
+          ellipse(ctx,0,0,f.rx,f.ry,'#38ffb320')
+          ellipse(ctx,0,0,f.rx*pulse,f.ry*pulse,'#64ffc0aa',2)
+          rect(ctx,-12,-3,24,6,'#64ffc0cc');rect(ctx,-3,-12,6,24,'#64ffc0cc')
+        }else if(f.type==='mine'){
+          const armed=!(f.arm>0)
+          ellipse(ctx,0,0,f.rx,f.ry,armed?'#ffca4b18':'#8899aa12')
+          ellipse(ctx,0,0,f.rx,f.ry,armed?'#ffca4b88':'#8899aa66',1.5)
+          ellipse(ctx,0,0,14,7,'#111520')
+          ellipse(ctx,0,-2,7,4,armed&&Math.sin(this.time*16)>0?'#ff5368':'#ffca4b')
+        }
+        ctx.restore()
+      }
       for(const a of b.enemies)beam(ctx,a)
       for(const a of b.turrets)cannon(ctx,a)
       for(const a of actors)drawUnit(ctx,a,b.time,this.run.team)

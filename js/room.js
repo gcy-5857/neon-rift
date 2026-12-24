@@ -31,16 +31,22 @@
   function loadout(data,old,id) {
     const name = typeof data.name==='string' ? data.name.trim().replace(/[^\p{L}\p{N}_ .·-]/gu,'') : ''
     const build = {name:Array.from(name).slice(0,12).join('') || old?.name || '信使 '+id.toUpperCase()}
-    for (const key of ['role','weapon','skill']) {
-      const list = Battle[key+'s']
-      const choice = data[key] ?? old?.[key] ?? list[0].id
-      if (!list.some(x=>x.id===choice)) return null
-      build[key]=choice
-    }
+    const roleChoice = data.role ?? old?.role ?? Battle.roles[0].id
+    const role = Battle.roles.find(r=>r.id===roleChoice)
+    if (!role) return null
+    build.role = role.id
+    const weaponChoice = data.weapon ?? old?.weapon ?? role.weapon
+    if (!Battle.weapons.some(w=>w.id===weaponChoice)) return null
+    build.weapon = weaponChoice
+    const skillChoice = data.skill ?? old?.skill ?? role.skill
+    if (!Battle.skills.some(s=>s.id===skillChoice)) return null
+    // Enforce character-exclusive skill pair; fall back to role default on role switch.
+    build.skill = role.skills.includes(skillChoice) ? skillChoice : role.skill
     return build
   }
   function prepare(p,build) {
-    p.build = {...build,hp:100,chips:[],fortune:'base',roll:0}
+    const maxHp = Battle.maxHpFor(build.role)
+    p.build = {...build,hp:maxHp,maxHp,chips:[],fortune:'base',roll:0}
     p.stats = totals()
     p.ready = false
     p.crowns = 0
@@ -108,9 +114,10 @@
     summary() {
       const players=this.players.map(p=>{
         const unit=this.unit(p.id)
-        const {name,role,weapon,skill,chips,fortune,roll,hp}=p.build
+        const {name,role,weapon,skill,chips,fortune,roll,hp,maxHp}=p.build
         const {id,ready,picked,vote,crowns}=p
         return {id,name,role,weapon,skill,chips:[...chips],fortune,roll,hp:unit?.hero.hp??hp,
+          maxHp:unit?.hero.maxHp??maxHp??Battle.maxHpFor(role),
           ready,offer:[...p.offer],picked,vote,crowns,...totals(p.stats,unit)}
       })
       const ranking=[...players].sort(byScore).map(p=>p.id)
@@ -214,7 +221,7 @@
       const {room,time,wave,waves,status,kills,freeze}=b
       const battle={room,time,wave,waves,status,kills,freeze,players,
         hero:players[0].hero,combo:players[0].combo,comboLife:players[0].comboLife,bestCombo:players[0].bestCombo,
-        enemies:b.enemies.map(actor),zones:b.zones,projectiles:b.projectiles,turrets:b.turrets||[]}
+        enemies:b.enemies.map(actor),zones:b.zones,projectiles:b.projectiles,turrets:b.turrets||[],fields:b.fields||[]}
       this.broadcast({type:'frame',battle,bounty:this.bounty,events:this.events.splice(0),...this.summary()})
     }
     step(dt) {

@@ -31,7 +31,16 @@
   let run=db.save, page='', previous='home', battle, arena, cursor=0, choices=[], finished=0
   let duo, camp, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
   let weaponPool=null, weaponRerolls=0
-  if(run){run.role??='ronin';run.skill??='pulse';run.fortune??='base';run.difficulty??=run.contract==='rift'?'rift':'normal'}
+  const maxHp = b => Battle.maxHpFor(b?.role)
+  if(run){
+    run.role??='ronin'
+    const role=find('role',run.role)
+    run.skill=role.skills.includes(run.skill)?run.skill:role.skill
+    run.maxHp=role.hp
+    run.hp=Math.min(run.hp??role.hp,role.hp)
+    run.fortune??='base'
+    run.difficulty??=run.contract==='rift'?'rift':'normal'
+  }
   let last=performance.now()
   const held=new Set(), taps=new Set()
   let joyX=0, joyY=0, stickID=null
@@ -180,7 +189,7 @@
     camp.home()
   }
   function practice(){
-    const build={...camp.build,room:'practice',chips:[],hp:100}
+    const build={...camp.build,room:'practice',chips:[],hp:maxHp(camp.build)}
     arena=new Arena($('#field'),build,db,sfx,touch)
     battle=new Battle({...build,onEvent:e=>arena.event(e)})
     finished=0
@@ -238,14 +247,15 @@
     <p class="story">三年前，那趟车上的 47 名乘客同时失踪。今晚，妹妹的车票又刷了一次。</p>`
 
   function editor(build,context=null){
-    draft={role:build.role,weapon:build.weapon,skill:build.skill}
+    const r=find('role',build.role)
+    draft={role:r.id,weapon:build.weapon,skill:r.skills.includes(build.skill)?build.skill:r.skill}
     editing=context
     mission('role',true)
   }
   function mission(section='role',first=false){
     tab=section
     const pool=editing?null:weaponPool
-    const items=tab==='weapon'&&pool?pool:Battle[tab+'s'].map(i=>i.id)
+    const items=tab==='weapon'&&pool?pool:tab==='skill'?Battle.roleSkills(draft.role).map(s=>s.id):Battle[tab+'s'].map(i=>i.id)
     const index=Math.max(0,items.indexOf(draft[tab]))
     const stamp=editing?.title||'单人冒险　/　'+Camp.contracts[contract].name+(contract==='wild'?'　·　出发时随机换武器和技能':pool?'　·　已锁定本局配发武器':'')
     panel('mission',stamp,editing?.title.includes('工坊')?'更改常用配装':'选择出战配置', Loadout.layout(draft,tab,editing,pool),true,first?3+items.length+1:3+index)
@@ -289,7 +299,7 @@
       <div class="drops">${run.chips.map(id=>`<article>${tag(id)}<small>${chip(id).desc}</small></article>`).join('')}</div>
       ${sets(run.chips)}
       ${isRift?'<p class="tip rift-tip">断层规则：敌人伤害剧增且普攻无法打断，通关不自动回血，部分传说与回复芯片已收紧；进入记忆库前自动激活检查点。</p>':''}
-      <p class="supply-line">生命 ${run.hp} / 100${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　重击「${Battle.moves[run.weapon].name}」</p>
+      <p class="supply-line">生命 ${run.hp} / ${maxHp(run)}${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　重击「${Battle.moves[run.weapon].name}」</p>
       <div class="footer"><small>${r.alias}　/　${weapon(run.weapon).name}　/　${find('skill',run.skill).name}<br>${db.wins?'含首次通关奖励　·　额外芯片 ×1':'进入记忆库前打出 12 连击，可额外重抽一次'}</small>
       ${btn('deploy','进入七号站台','go','primary')}</div>
       <p class="mini">${touch?'摇杆移动　·　右侧按键攻击、闪避、技能'+(isRift?'和修复':''):'WASD 移动　　J 连击　　K 闪避　　L 技能　　U 重击　　I 跳跃'+(isRift?'　　Q 修复剂':'')}</p>`)
@@ -375,7 +385,7 @@
     if(room==='rail'||room==='lab') run.route=room
     if(run.contract==='rift'&&room==='core'){
       if(!run.bossSnap) run.bossSnap={revived:!!run.revived}
-      run.hp=100
+      run.hp=maxHp(run)
       run.flasks=run.maxFlasks??Battle.rift.flask.max
       run.revived=run.bossSnap.revived
       run.bossCheckpoint=true
@@ -429,7 +439,7 @@
       }else run.flaskRefill=false
     }else{
       const heal=run.room==='lab'?55:20
-      run.heal=Math.min(100-run.hp,heal)
+      run.heal=Math.min(maxHp(run)-run.hp,heal)
       run.hp+=run.heal
     }
     run.rewards=run.room==='rail'?2:1
@@ -449,11 +459,12 @@
       lab:'维修日志　“第 47 号乘客记忆稳定。有人调用广播时，请勿断电。”',
       rail:extra?'集装箱深处响起报站声。下一站，记忆库。':'装运清单的收件人是穹顶公司。货物栏里，妹妹的名字排在最后。'
     }
+    const cap=maxHp(run)
     const statusLine=run.contract==='rift'
-      ? (extra?`额外改装机会　·　生命 ${run.hp} / 100　·　修复剂 ${run.flasks} / ${run.maxFlasks}`
-        :run.flaskRefill?`修复剂上限 +1 并补满 (${run.flasks} / ${run.maxFlasks})　·　生命 ${run.hp} / 100`
-        :`断层无自动修复　·　生命 ${run.hp} / 100　·　修复剂 ${run.flasks} / ${run.maxFlasks}`)
-      : `${extra?'额外改装机会':run.heal?`生命修复 +${run.heal}`:'生命已满'}　${run.hp} / 100`
+      ? (extra?`额外改装机会　·　生命 ${run.hp} / ${cap}　·　修复剂 ${run.flasks} / ${run.maxFlasks}`
+        :run.flaskRefill?`修复剂上限 +1 并补满 (${run.flasks} / ${run.maxFlasks})　·　生命 ${run.hp} / ${cap}`
+        :`断层无自动修复　·　生命 ${run.hp} / ${cap}　·　修复剂 ${run.flasks} / ${run.maxFlasks}`)
+      : `${extra?'额外改装机会':run.heal?`生命修复 +${run.heal}`:'生命已满'}　${run.hp} / ${cap}`
     panel('loot',`AREA CLEAR　/　${rooms[run.room]}`,extra?'轨道额外补给':'选择一枚芯片',`
       <p class="story">${clue[run.room]}</p>
       <div class="line"><b class="cyan">${statusLine}</b><small>${run.rewards>1?'本次可选 2 枚，分两次装载':'装载后，本局持续生效'}</small></div>
@@ -473,7 +484,7 @@
         <strong>${rooms[id]}${icon('go')}</strong>
         <span>${isRift?(i?'不补充修复剂，清场装载两枚芯片。':'清场补满修复剂且上限 +1，装载一枚芯片。'):(i?'清场修复 20 点生命，装载两枚芯片。':'清场修复 55 点生命，装载一枚芯片。')}</span>
         </button>`).join('')}</div>
-      ${loadout()}<p class="mini">当前生命 ${run.hp} / 100${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}`:''}　·　两条路线均通往站长所在的记忆库</p>`,false)
+      ${loadout()}<p class="mini">当前生命 ${run.hp} / ${maxHp(run)}${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}`:''}　·　两条路线均通往站长所在的记忆库</p>`,false)
   }
   function judgment(){
     checkpoint('judgment')
@@ -502,7 +513,7 @@
     const causeBanner=killMeta?`<div class="death-cause">${icon(killMeta.icon)}<span>被 <strong>${killMeta.name}</strong> 击倒</span></div>`:''
     const sources=!win?damageReport(run.attemptTaken||run.taken):''
     if(bossRetry){
-      run.hp=100
+      run.hp=maxHp(run)
       run.flasks=run.maxFlasks??Battle.rift.flask.max
       run.revived=run.bossSnap?.revived??false
       checkpoint('battle')
@@ -595,11 +606,13 @@
       case 'start':resume();break
       case 'camp':camp.handle(val,action.split(':')[2]);break
       case 'contract':quest(val);break
-      case 'pick-weapon':
-        draft={role:camp.build.role,weapon:val,skill:camp.build.skill}
+      case 'pick-weapon':{
+        const r=find('role',camp.build.role)
+        draft={role:r.id,weapon:val,skill:r.skills.includes(camp.build.skill)?camp.build.skill:r.skill}
         editing=null
         mission('role',true)
         break
+      }
       case 'reroll-weapons':
         if(weaponRerolls>0){
           weaponRerolls--
@@ -631,7 +644,7 @@
         break
       case 'end':result(val);break
       case 'retry-boss':
-        run.hp=100
+        run.hp=maxHp(run)
         run.flasks=run.maxFlasks??Battle.rift.flask.max
         run.revived=run.bossSnap?.revived??false
         run.killedBy=null

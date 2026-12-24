@@ -13,8 +13,9 @@
     // Only carry the three public loadout choices. Drinks, chips and other
     // solo bonuses must never enter a shared run.
     const base=preset(saved?.role||'ronin')
-    return {role:base.role,weapon:find('weapon',saved?.weapon||base.weapon).id,
-      skill:find('skill',saved?.skill||base.skill).id}
+    const role=find('role',base.role)
+    const skill=role.skills.includes(saved?.skill)?saved.skill:role.skill
+    return {role:base.role,weapon:find('weapon',saved?.weapon||base.weapon).id,skill}
   }
   const points='伤害 + 击破 ×40 + 完美闪避 ×70 + 治疗 ×2 + 最高连击 ×6 + 悬赏胜场 ×120。'
   const squadBrief='一起击败机械站长，找回末班车的记忆匣。倒地后，队友清场即可复活。清场拿第一，额外重抽一次。'
@@ -276,7 +277,7 @@
       if(waiting(p)){
         body=`${this.scores()}<p class="tip">已确认，等待队友选择…</p>`
       }else if(loot){
-        body=`<div class="line"><b class="cyan">生命 ${p.hp} / 100</b><small>${fortune(p).name}　·　${leader===p.id?'本关领先，重抽 +1':'芯片独立掉落'}</small></div>
+        body=`<div class="line"><b class="cyan">生命 ${p.hp} / ${p.maxHp||Battle.maxHpFor(p.role)}</b><small>${fortune(p).name}　·　${leader===p.id?'本关领先，重抽 +1':'芯片独立掉落'}</small></div>
           ${cards(p,p.offer,'team:pick')}${badges(p)}${sets(p.chips)}
           <div class="footer"><small>超时默认装载第一枚</small>${p.roll?this.btn('team:reroll','重抽 × '+p.roll,'reload'):''}</div>`
       }else{

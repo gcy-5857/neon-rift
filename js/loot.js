@@ -34,7 +34,8 @@
     const keys=Object.keys(fortunes).filter(k=>!rift||k!=='jackpot')
     const fortune=keys[roll(keys.map(k=>fortunes[k].chance),rng)]
     const chips=[pick(Battle.chips,fortunes[fortune].tier,rng)]
-    const load={...build,chips,fortune,hp:100,roll:{base:1,glow:2,fever:2,jackpot:3}[fortune]}
+    const maxHp=Battle.maxHpFor(build?.role)
+    const load={...build,chips,fortune,hp:maxHp,maxHp,roll:{base:1,glow:2,fever:2,jackpot:3}[fortune]}
     if(fortune==='fever'||fortune==='jackpot'){
       chips.push(pick(Battle.chips.filter(c=>!chips.includes(c.id)),fortune==='jackpot'?'legend':'rare',rng))
     }

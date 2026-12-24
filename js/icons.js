@@ -42,7 +42,7 @@
     skull:'M12 2C7 2 4 5.5 4 10C4 12.8 5.4 14.8 7 16V20H17V16C18.6 14.8 20 12.8 20 10C20 5.5 17 2 12 2ZM9 10.5A1.2 1.2 0 1 1 9 10.51M15 10.5A1.2 1.2 0 1 1 15 10.51M10 17V20M14 17V20',
     flask:'M9 2H15M10 2V7L4.5 17A3 3 0 0 0 7.1 21H16.9A3 3 0 0 0 19.5 17L14 7V2M7.5 14H16.5'
   }
-  const alias = {barrage:'target',aegis:'armor',dance:'sword',turret:'signal',chain:'link',fury:'flame',harvest:'heart',mirror:'duo',orbital:'target',blink:'shock',lucky:'star',fortune:'dice',jackpot:'trophy',phoenix:'flame',singularity:'target',storm:'shock',infinite:'reload',edge:'sword',tempo:'speed',crit:'target',drain:'heal',dash:'speed',charge:'reload',nova:'signal',blast:'burst',combo:'sharp'}
+  const alias = {barrage:'target',aegis:'armor',dance:'sword',turret:'signal',iaido:'sharp',overload:'shock',snipe:'target',ram:'armor',serum:'flask',phantom:'sword',minefield:'burst',royal:'star',chain:'link',fury:'flame',harvest:'heart',mirror:'duo',orbital:'target',blink:'shock',lucky:'star',fortune:'dice',jackpot:'trophy',phoenix:'flame',singularity:'target',storm:'shock',infinite:'reload',edge:'sword',tempo:'speed',crit:'target',drain:'heal',dash:'speed',charge:'reload',nova:'signal',blast:'burst',combo:'sharp'}
   window.icon = (name,cls='') => {
     const kind = alias[name] || name
     const solid = ['play','pause'].includes(kind)

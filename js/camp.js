@@ -284,8 +284,9 @@
         run.hp=50
       }
       if(quest===contracts.wild){
-        const roll=Loadout.random()
-        run.weapon=roll.weapon;run.skill=roll.skill
+        const roleSkills=Battle.roleSkills(run.role)
+        run.weapon=Battle.weapons[Math.floor(Math.random()*Battle.weapons.length)].id
+        run.skill=roleSkills[Math.floor(Math.random()*roleSkills.length)].id
         sampleTier(Math.random()<.1?'legend':'epic')
       }
       if(quest===contracts.rift){
