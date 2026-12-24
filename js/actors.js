@@ -3,9 +3,22 @@
 (() => {
   'use strict';
   const {sin, cos, abs, round, max, min, PI} = Math;
-  const sheet = document.createElement('canvas');
-  const W = sheet.width = 208, H = sheet.height = 140, X = 92, Y = 123;
-  const pen = sheet.getContext('2d'), pixels = pen.createImageData(W, H);
+  const W = 208, H = 140, X = 92, Y = 123, POOL = 48;
+  // Rotate independent offscreen canvases so deferred GPU drawImage (notably iOS WebKit)
+  // never reads pixels overwritten by another actor drawn later in the same frame.
+  const pool = [];
+  let cursor = 0;
+  function nextSheet() {
+    let slot = pool[cursor];
+    if (!slot) {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      slot = pool[cursor] = {canvas, pen: canvas.getContext('2d'), dirty: null};
+    }
+    cursor = (cursor + 1) % POOL;
+    return slot;
+  }
+  const pixels = nextSheet().pen.createImageData(W, H);
   const ink = new Uint32Array(pixels.data.buffer);
   const rgb = n => 0xff000000 | ((n & 255) << 16) | (n & 65280) | (n >> 16);
   const [edge, k, s, m, l, hi, rim, red, ruby, rose, pink, hot, y0, y1, y2, y3, ice, cyan, white] =
@@ -923,10 +936,13 @@
     for(let row=top; row<bottom; row++) {
       for(let i=row*W+left; i<row*W+right; i++) if(ink[i]===1) ink[i]=edge;
     }
-    pen.putImageData(pixels,0,0,left,top,width,height);
+    const slot=nextSheet();
+    if (slot.dirty) slot.pen.clearRect(...slot.dirty);
+    slot.pen.putImageData(pixels,0,0,left,top,width,height);
+    slot.dirty=[left,top,width,height];
     ctx.save(); ctx.imageSmoothingEnabled=false;
     ctx.scale(a.dir===-1?-2:2,2);
-    ctx.drawImage(sheet,left,top,width,height,left-X,top-Y,width,height);
+    ctx.drawImage(slot.canvas,left,top,width,height,left-X,top-Y,width,height);
     ctx.restore();
   };
 })();
