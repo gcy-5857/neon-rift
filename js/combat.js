@@ -1,0 +1,1122 @@
+// All combat coordinates are foot positions on a 1280 × 720 plane. No DOM or wall clock.
+(() => {
+  'use strict'
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+  const norm = (dx, dy) => {
+    const len = Math.hypot(dx, dy) || 1
+    return [dx / len, dy / len]
+  }
+  const limit = a => {
+    a.x = clamp(a.x, 62, 1218)
+    a.y = clamp(a.y, 422, 640)
+  }
+  const rect = (x, y, rx, ry) => ({kind:'rect', x, y, rx, ry, progress:0})
+  const ellipse = (x, y, rx, ry) => ({kind:'ellipse', x, y, rx, ry, progress:0})
+  const within = (a, z) => {
+    const dx = Math.abs(a.x - z.x) / z.rx
+    const dy = Math.abs(a.y - z.y) / z.ry
+    return z.kind === 'ellipse' ? dx*dx + dy*dy <= 1 : dx <= 1 && dy <= 1
+  }
+  const weapons = [
+    {id:'blade', name:'弧光刀', desc:'攻守均衡，第三刀横扫身前大片区域。', range:132, width:50, damage:[20,24,36], period:[.30,.31,.49]},
+    {id:'gauntlet', name:'雷鸣拳套', desc:'贴身快打，连续出拳迅速叠加连击。', range:88, width:46, damage:[17,20,26], period:[.22,.20,.34]},
+    {id:'spear', name:'贯星枪', desc:'长距离穿刺，能同时击中一排敌人。', range:183, width:39, damage:[25,29,40], period:[.38,.39,.56]},
+    {id:'katana',name:'赤月太刀',desc:'两记快斩后蓄势拔刀，第三击斩向前后两侧。',range:119,width:43,damage:[18,21,56],period:[.24,.25,.70]},
+    {id:'pistol',name:'双枪',desc:'锁定前方单个目标，交替速射，第三击双发。',range:415,width:67,damage:[13,14,12],period:[.18,.18,.29]},
+    {id:'rifle',name:'磁轨狙击枪',desc:'远距贯穿一整排敌人，第三发超载。',range:790,width:33,damage:[42,50,76],period:[.64,.68,.91]},
+    {id:'hammer',name:'动力锤',desc:'重击地面震伤一片敌人，末击击晕普通目标。',range:147,width:72,damage:[33,41,67],period:[.52,.55,.73]},
+    {id:'disc',name:'回旋飞盘',desc:'沿途穿过敌人，折返时再命中一次。',range:320,width:50,damage:[13,15,20],period:[.38,.41,.49]}
+  ]
+  // min/max describe one hit, before critical strikes and chip multipliers.
+  const moves = {
+    blade:    {name:'圆月回旋',cd:1.8,min:70,max:156,hits:1,desc:'回身横扫四周，造成 70–156 点伤害。蓄力扩大范围。'},
+    gauntlet: {name:'雷鸣三式',cd:1.7,min:25,max:56,hits:3,desc:'紧贴目标突进三拳，每拳 25–56 点，末拳击退。'},
+    spear:    {name:'破阵贯刺',cd:1.9,min:78,max:174,hits:1,desc:'向前突进并贯穿一整排，造成 78–174 点伤害。'},
+    katana:   {name:'刹那居合',cd:2,min:44,max:91,hits:2,desc:'短暂无敌并穿越敌阵，残影补斩一次，每击 44–91 点。'},
+    pistol:   {name:'乱舞弹幕',cd:1.95,min:12,max:27,hits:6,desc:'六连射，每发 12–27 点。目标倒下后自动索敌。'},
+    rifle:    {name:'过载轨炮',cd:2.4,min:105,max:230,hits:1,desc:'全场直线穿透，造成 105–230 点伤害，后坐力使自己后移。'},
+    hammer:   {name:'震地断层',cd:2.25,min:90,max:180,hits:1,desc:'砸向身前大片区域，造成 90–180 点伤害并击晕杂兵。'},
+    disc:     {name:'悬停绞盘',cd:2.1,min:19,max:44,hits:4,desc:'投出悬停飞盘，定点切割四次，每次 19–44 点。'}
+  }
+  const chargeTime=.8, gravity=1944, jumpSpeed=648
+  const roles = [
+    {id:'ronin',name:'赛博武士',alias:'柒',desc:'三连击的末击伤害提高 35%。',weapon:'blade',skill:'pulse',color:'#ffeb38'},
+    {id:'hacker',name:'深网黑客',alias:'零鸦',desc:'主动技能冷却缩短 25%。',weapon:'disc',skill:'hack',color:'#45eaff'},
+    {id:'gunner',name:'枪手',alias:'热砂',desc:'普攻暴击率提高 15 个百分点，远距命中再加 15 个百分点。',weapon:'rifle',skill:'barrage',color:'#ff9044'},
+    {id:'tank',name:'重装铁卫',alias:'铸山',desc:'受到的伤害降低 30%。',weapon:'hammer',skill:'aegis',color:'#6f9bff'},
+    {id:'medic',name:'战地医生',alias:'白芷',desc:'普攻每命中 4 次，为生命最低的存活队员恢复 5 点。',weapon:'pistol',skill:'heal',color:'#64ffc0'},
+    {id:'ninja',name:'影刃刺客',alias:'夜隼',desc:'闪避冷却缩短 30%，完美闪避的残影伤害翻倍。',weapon:'katana',skill:'dance',color:'#bd89ff'},
+    {id:'engineer',name:'机械师',alias:'扳手',desc:'普攻每命中 4 次，自动发射一枚 36 点伤害的追踪弹。',weapon:'gauntlet',skill:'turret',color:'#e7dfac'},
+    {id:'gambler',name:'赌徒',alias:'红桃',desc:'每次命中有 20% 概率触发幸运，造成双倍伤害。',weapon:'pistol',skill:'dice',color:'#ff5386'}
+  ]
+  const skills = [
+    {id:'pulse',name:'电磁脉冲',desc:'近身震退并造成 70 点范围伤害。',cd:4.5},
+    {id:'hack',name:'全域破解',desc:'清除敌弹，全场造成 48 点伤害并短暂瘫痪敌人。',cd:6},
+    {id:'barrage',name:'轨道轰炸',desc:'连续 3 次追踪轰炸，每次造成 43 点范围伤害。',cd:6.2},
+    {id:'aegis',name:'过载护盾',desc:'全队获得 18 点护盾，近身震击造成 55 点伤害。',cd:8},
+    {id:'heal',name:'战地急救',desc:'为全体存活队员恢复 24 点生命，清除敌弹。',cd:9},
+    {id:'dance',name:'瞬影剑舞',desc:'无敌 0.8 秒，自动追斩附近目标 5 次，每次 28 点。',cd:6.5},
+    {id:'turret',name:'哨戒炮台',desc:'部署定点炮台，自动瞄准并发出 7 枚 20 点伤害的炮弹。',cd:7.5},
+    {id:'dice',name:'幸运骰',desc:'骰点越高，爆炸伤害越高。6 点造成 260 点伤害。幸运流派掷两次取高。',cd:5.8}
+  ]
+  const chips = [
+    {id:'edge',name:'超频刃',tier:'common',desc:'普通攻击伤害提高 25%。'},
+    {id:'tempo',name:'加速器',tier:'common',desc:'普通攻击速度提高 25%。'},
+    {id:'crit',name:'鹰眼',tier:'common',desc:'暴击率提高 25 个百分点。'},
+    {id:'drain',name:'生物虹吸',tier:'common',desc:'普通攻击每命中 5 次，恢复 4 点生命。'},
+    {id:'armor',name:'陶瓷甲',tier:'common',desc:'受到的伤害降低 25%。'},
+    {id:'dash',name:'相位靴',tier:'common',desc:'闪避冷却时间缩短 50%。'},
+    {id:'shock',name:'电弧尾迹',tier:'rare',desc:'闪避时对擦过的敌人造成 28 点伤害。'},
+    {id:'burst',name:'聚能环',tier:'rare',desc:'主动技能范围扩大 25%，伤害、治疗与护盾提高 40%。'},
+    {id:'charge',name:'回流线圈',tier:'rare',desc:'每次普攻命中使技能冷却缩短 0.25 秒。'},
+    {id:'nova',name:'余震',tier:'rare',desc:'主动技能在原地追加一次 70% 强度的释放。'},
+    {id:'blast',name:'终端爆破',tier:'rare',desc:'三连击末击触发爆炸，额外造成 26 点范围伤害。'},
+    {id:'combo',name:'热机',tier:'rare',desc:'每连击提高 4% 伤害，最高提高 40%。'},
+    {id:'chain',name:'闪电链',tier:'epic',desc:'每次普攻命中向另一名敌人弹射 25 点电弧。'},
+    {id:'fury',name:'血色狂怒',tier:'epic',desc:'生命不高于 50 点时，所有伤害翻倍。'},
+    {id:'harvest',name:'掠夺协议',tier:'epic',desc:'每次击破恢复 8 点生命，每 7 次普攻命中再恢复 6 点。'},
+    {id:'mirror',name:'幻影分身',tier:'epic',desc:'普攻命中 0.18 秒后，幻影追加 55% 威力的打击。'},
+    {id:'orbital',name:'卫星打击',tier:'epic',desc:'普攻每命中 6 次，触发 88 点范围轰炸。'},
+    {id:'blink',name:'闪击风暴',tier:'epic',desc:'每次闪避自动追斩最近的敌人，造成 54 点伤害。'},
+    {id:'lucky',name:'四叶草',tier:'epic',desc:'增加 20 个百分点的幸运率，触发时伤害翻倍。'},
+    {id:'fortune',name:'时来运转',tier:'epic',desc:'连续 4 次未触发幸运后，下一击必定触发双倍幸运。'},
+    {id:'jackpot',name:'超级大奖',tier:'legend',desc:'幸运率提高 10 个百分点，幸运伤害变为 3 倍，另有 25% 概率升至 7 倍。'},
+    {id:'phoenix',name:'不死鸟',tier:'legend',desc:'每个房间一次，倒地时恢复 55 点生命并无敌 2 秒。'},
+    {id:'singularity',name:'奇点引擎',tier:'legend',desc:'释放技能时聚拢全场杂兵，并对所有敌人造成 90 点伤害。'},
+    {id:'storm',name:'雷神降临',tier:'legend',desc:'每达成 8 连击，全场降下 95 点伤害的雷击。'},
+    {id:'infinite',name:'无限火力',tier:'legend',desc:'技能冷却减半，普通攻击速度提高 35%。'}
+  ]
+  const hpByKind = {hound:97, guard:166, drone:108, boss:1850}
+  const RIFT = {
+    hp: {hound:120, guard:220, drone:108, boss:2600},
+    damage: {
+      hound:22, guard:32, drone:18,
+      bossRush:38, bossSlam:45, bossMines:30, bossFan:22, bossQuake:40
+    },
+    warn: {hound:.48, guard:.55, drone:.6, bossSlam1:.7, bossSlam2:.55},
+    cooldown: {drone:1.3},
+    bossMines2: 5,
+    waveExtra: 1,
+    waveMax: 5,
+    player: {invuln:.45, stun:.28, dashCd:1, dashInvuln:.29},
+    flask: {start:3, max:3, labBonus:1, heal:45, duration:.9},
+    chips: {
+      harvestKill:3, harvestHits:0, medicHeal:2, healScale:.5,
+      phoenixHp:30, infiniteVuln:1.3, jackpotMax:4, bossSkillScale:.5
+    },
+    creditScale: 2.5
+  }
+  const attackMeta = {
+    'hound:rush':  {name:'机械犬 · 扑咬', icon:'sharp',  tip:'机械犬扑击预警很短，向其上下侧面闪避，不要迎面硬拼。'},
+    'guard:cleave':{name:'守卫 · 劈砍',   icon:'sword',  tip:'守卫在断层模式下不会被普攻或重击打断，先闪避劈砍再绕后反击。'},
+    'drone:shot':  {name:'无人机 · 射击', icon:'target', tip:'留意激光瞄准线，起跳或在预警转黄瞬间闪避躲弹，优先贴近击破。'},
+    'boss:rush':   {name:'机械站长 · 冲锋', icon:'speed', tip:'站长冲锋覆盖整条直线，向上或向下错开身位，或看准变黄瞬间闪避。'},
+    'boss:slam':   {name:'机械站长 · 重砸', icon:'burst', tip:'重砸伤害极高，贴身输出别贪第三刀，看到预警立刻拉出红圈或闪避。'},
+    'boss:mines':  {name:'机械站长 · 地雷', icon:'target', tip:'地雷会同时封锁脚下与两侧，二阶段共五枚，保持移动寻找安全空隙。'},
+    'boss:fan':    {name:'机械站长 · 扇形弹', icon:'signal', tip:'二阶段五连扇形弹飞行速度较快，拉开距离穿缝或直接跳跃躲避。'},
+    'boss:quake':  {name:'机械站长 · 半血震波', icon:'pulse', tip:'站长半血转阶段时会开启无敌并释放震波，提前收刀退到圈外，趁机喝修复剂。'}
+  }
+  const rooms = {
+    practice: [['guard','guard']],
+    gate: [['hound','hound'], ['guard','hound','drone']],
+    lab:  [['drone','guard','hound'], ['guard','drone','hound','?']],
+    rail: [['guard','hound','drone'], ['hound','drone','guard','?'], ['guard','guard','drone','?']],
+    core: [['boss']]
+  }
+
+  function actor(kind, x, y, rift=false) {
+    const maxHp = (rift && RIFT.hp[kind]) || hpByKind[kind] || 100
+    return {
+      kind, x, y, maxHp, hp:maxHp, dir:kind === 'hero' ? 1 : -1, phase:1,
+      moving:false, attack:0, windup:0, dash:false, hurt:0, invuln:0,
+      action:null, cooldown:0, stun:0, recoil:0, pattern:0
+    }
+  }
+
+
+  const sets = [
+    {name:'双核超频',ids:['edge','tempo'],desc:'普通攻击的第三击必定暴击。'},
+    {name:'活体装甲',ids:['armor','drain'],desc:'普攻每命中 5 次额外获得 6 点护盾。'},
+    {name:'雷霆穿梭',ids:['shock','dash'],desc:'闪避无敌时间延长 0.15 秒。'},
+    {name:'能量循环',ids:['burst','charge'],desc:'施放技能时立刻返还 30% 冷却。'},
+    {name:'天选之人',ids:['lucky','fortune'],desc:'触发幸运时伤害再翻倍。'},
+    {name:'双生电网',ids:['mirror','chain'],desc:'闪电链的电弧也会触发幻影追击。'}
+  ]
+
+  function makePlayer(config,index,party,rift=false) {
+    const role = roles.find(r => r.id===config.role) || roles[0]
+    const weapon = weapons.find(w => w.id===config.weapon) || weapons.find(w => w.id===role.weapon)
+    const skill = skills.find(s => s.id===config.skill) || skills.find(s => s.id===role.skill)
+    const chips = new Set(config.chips || [])
+    const id = config.id || 'p'+(index+1)
+    const name = config.name || role.alias
+    const skillMax = skill.cd * (role.id==='hacker' ? .75 : 1) * (chips.has('infinite') ? .5 : 1)
+    const dashMax = (rift ? RIFT.player.dashCd : .85) * (role.id==='ninja' ? .7 : 1) * (chips.has('dash') ? .5 : 1)
+    const maxFlasks = rift ? (config.maxFlasks ?? RIFT.flask.max) : 0
+    const flasks = rift ? clamp(config.flasks ?? RIFT.flask.start, 0, maxFlasks) : 0
+    const hero = Object.assign(actor('hero',224+index*55,party?473+index*108:540),{
+      id,name,role:role.id,weapon:weapon.id,skill:skill.id,hp:clamp(config.hp??100,0,100),
+      stage:0,chainTime:0,shield:0,skillCd:0,skillMax,dashCd:0,dashMax,
+      z:0,vz:0,airborne:false,airUsed:false,jumpCd:0,charge:0,charging:false,
+      heavyCd:0,heavyMax:moves[weapon.id].cd,move:'',pursuit:0,flasks,maxFlasks,drink:0
+    })
+    return {
+      id,name,role:role.id,weapon,skill,chips,hero,combo:0,bestCombo:0,comboLife:0,
+      damage:0,healing:0,kills:0,hits:0,echoes:0,misses:0,revived:rift?!!config.revived:false,
+      maxHit:0,crits:0,taken:{},killedBy:null,
+      queue:{attack:0,dash:0,skill:0,jump:0,heavy:0,flask:0}, delayed:[],
+      luck:(role.id==='gambler' ? .2 : 0)+(chips.has('lucky') ? .2 : 0)+(chips.has('jackpot') ? .1 : 0)
+    }
+  }
+
+  // Lookup and all combat effects are scoped to an explicit player, including
+  // delayed strikes. The host may snapshot players without any circular links.
+  const nearest = (origin,targets,eligible=()=>true) => {
+    let result, best=Infinity
+    for (const a of targets) {
+      if (a.hp<=0 || !eligible(a)) continue
+      const dist = (a.x-origin.x)**2 + ((a.y-origin.y)*1.55)**2
+      if (dist<best) { best=dist; result=a }
+    }
+    return result
+  }
+
+  class Battle {
+    static moves = moves
+    static chargeTime = chargeTime
+    static chips = chips
+    static weapons = weapons
+    static roles = roles
+    static skills = skills
+    static sets = sets
+    static rift = RIFT
+    static attackMeta = attackMeta
+
+    constructor(options={}) {
+      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal'} = options
+      this.room = Object.hasOwn(rooms,room) ? room : 'gate'
+      this.difficulty = difficulty==='rift' ? 'rift' : 'normal'
+      this.rift = this.difficulty==='rift'
+      this.players = (players?.length ? players : [options]).map((cfg,i)=>makePlayer(cfg,i,players?.length>1,this.rift))
+      this.seed = seed >>> 0
+      this.onEvent = onEvent
+      this.status = this.players.some(p=>p.hero.hp>0) ? 'active' : 'lost'
+      this.time = this.kills = this.freeze = this.breakTime = 0
+      this.zones = []
+      this.projectiles = []
+      this.turrets = []
+      this.enemies = []
+      this.wave = 0
+      this.waves = rooms[this.room].length
+      this.spawn()
+    }
+
+    // Preserve the single-player API. Kills on Battle are the team's total.
+    get hero() { return this.players[0].hero }
+    get weapon() { return this.players[0].weapon }
+    get chips() { return this.players[0].chips }
+    get combo() { return this.players[0].combo }
+    get comboLife() { return this.players[0].comboLife }
+    get bestCombo() { return this.players[0].bestCombo }
+    get hits() { return this.players[0].hits }
+    get echoes() { return this.players[0].echoes }
+    get echo() { return this.players[0].delayed.find(d=>d.type==='echo') || null }
+
+    random() {
+      this.seed = (Math.imul(this.seed,1664525) + 1013904223) >>> 0
+      return this.seed / 4294967296
+    }
+
+    emit(type,pos,info,owner) {
+      this.onEvent({type, x:pos.x, y:pos.y, playerId:owner?.id ?? pos.id ?? null, ...info})
+    }
+
+    spawn() {
+      if (this.room==='practice') {
+        this.status='active'
+        this.wave=1
+        this.enemies=[actor('guard',458,535),actor('guard',850,500)]
+        for (const a of this.enemies) a.dummy=true
+        for (const p of this.players) p.hero.hp=p.hero.maxHp
+        Object.assign(this.hero,{x:365,y:535})
+        return
+      }
+      const living = this.players.filter(p=>p.hero.hp>0)
+      const center = living.reduce((sum,p)=>sum+p.hero.x,0) / (living.length || 1)
+      const side = center<640 ? 1 : -1
+      const front = 640 - side*58
+      const lanes = [462,542,610,503]
+      const offset = Math.floor(this.random()*3)
+      let wave = rooms[this.room][this.wave++]
+      if (this.rift && this.room!=='core' && wave.length<RIFT.waveMax) {
+        wave = [...wave, ...Array(Math.min(RIFT.waveExtra, RIFT.waveMax - wave.length)).fill('?')]
+      }
+      this.enemies = wave.map((id,i)=>{
+        const kind = id==='?' ? (this.random()<.5?'hound':'guard') : id
+        const x = front + side*(i*141+this.random()*68)
+        const y = lanes[(i+offset)%4]+this.random()*36-18
+        const a = kind==='boss'?actor(kind,985,527,this.rift):actor(kind,x,y,this.rift)
+        if (Math.abs(center-a.x)<280) a.x+=320*side
+        limit(a)
+        a.hp = a.maxHp = Math.round(a.hp*(1 + .78*(this.players.length-1)))
+        a.dir = -side
+        a.cooldown = .55+.23*i
+        return a
+      })
+      this.waveStart = true
+    }
+
+    step(dt,input={}) {
+      if (this.status!=='active' || !(dt>0)) return
+      for (const p of this.players) {
+        const keys = input[p.id] || (this.players.length===1 ? input : {})
+        if (keys.jump && !p.input?.jump) p.queue.jump=.16
+        if (keys.heavy && !p.input?.heavy) p.queue.heavy=.24
+        if (keys.flask && !p.input?.flask) p.queue.flask=.16
+        p.input = {x:clamp(+keys.x||0,-1,1), y:clamp(+keys.y||0,-1,1),jump:!!keys.jump,heavy:!!keys.heavy,flask:!!keys.flask}
+        if (keys.attack) p.queue.attack=p.hero.dash||keys.dash ? .24 : .12
+        if (keys.dash) p.queue.dash=.18
+        if (keys.skill) p.queue.skill=.18
+      }
+      let left=Math.min(.25,dt)
+      while (left>1e-8 && this.status==='active') {
+        const t=Math.min(1/120,left)
+        left-=t
+        this.time+=t
+        if (this.freeze>0) this.freeze=Math.max(0,this.freeze-t)
+        else this.update(t)
+      }
+    }
+
+    update(t) {
+      if (this.waveStart) {
+        this.waveStart=false
+        this.emit('wave',this.hero,{wave:this.wave})
+      }
+      for (const p of this.players) {
+        if (p.hero.hp<=0) continue
+        if ((p.comboLife-=t)<=0) p.combo=p.comboLife=0
+        this.advance(p.hero,t)
+        this.player(p,t)
+        for (const key in p.queue) p.queue[key]=Math.max(0,p.queue[key]-t)
+        for (let i=p.delayed.length-1; i>=0; i--) {
+          const pending=p.delayed[i]
+          if ((pending.delay-=t)>0) continue
+          p.delayed.splice(i,1)
+          this.trigger(p,pending)
+        }
+      }
+      this.updateTurrets(t)
+      this.zones.length=0
+      const heroes=this.players.map(p=>p.hero)
+      for (const a of this.enemies) {
+        if (a.hp<=0) continue
+        const target=nearest(a,heroes)
+        if (!target) break
+        this.advance(a,t)
+        if (!a.dummy) this.enemy(a,t,target)
+      }
+      this.bullets(t)
+      this.enemies=this.enemies.filter(a=>a.hp>0)
+      if (this.room==='practice') return
+      if (heroes.every(h=>h.hp<=0)) this.end('lost')
+      else if (!this.enemies.length) {
+        this.projectiles.length=0
+        if (this.wave>=this.waves) this.end('won')
+        else if (this.breakTime<=0) this.breakTime=.92
+        else if ((this.breakTime-=t)<=0) this.spawn()
+      }
+    }
+
+    end(status) {
+      this.status = status
+      this.emit(status, this.hero)
+    }
+
+    advance(a,t) {
+      a.moving = false
+      a.hurt = Math.max(0, a.hurt - t*6.8)
+      a.invuln = Math.max(0, a.invuln - t)
+      a.cooldown = Math.max(0, a.cooldown - t)
+      a.stun = Math.max(0, a.stun - t)
+      a.x += a.recoil*t
+      a.recoil *= Math.exp(-13*t)
+      limit(a)
+    }
+
+
+    // Vertical movement is independent of the belt-scroller's depth coordinate.
+    // Keep the shadow and all attack geometry in the ground plane.
+    vertical(p,t) {
+      const h=p.hero
+      if (!h.airborne) return
+      const slam=h.move==='slam'
+      if (slam && h.action.elapsed>=.06) h.vz=Math.min(h.vz,-860)
+      h.z+=h.vz*t-.5*gravity*t*t
+      h.vz-=gravity*t
+      if (h.z>0) return
+      h.airborne=false
+      h.z=h.vz=0
+      // Even an immediate jump attack leaves time to continue after landing.
+      if (h.airUsed && h.stage===2 && !slam) h.chainTime=Math.max(h.chainTime,.36)
+      this.emit('land',h,{dir:h.dir})
+      if (slam) {
+        const power=82+Math.round(32*h.action.height/108)
+        this.swingEvent(p,175,'震地坠击')
+        this.area(p,h,175,89,power,'slam',true)
+        h.action.duration=h.action.elapsed+.24
+      }
+    }
+
+    clearMove(h) {
+      h.move=''
+      h.charging=false
+      h.charge=0
+      h.drink=0
+    }
+
+    player(p,t) {
+      const h=p.hero
+      h.skillCd=Math.max(0,h.skillCd-t)
+      h.dashCd=Math.max(0,h.dashCd-t)
+      h.heavyCd=Math.max(0,h.heavyCd-t)
+      h.jumpCd=Math.max(0,h.jumpCd-t)
+      h.pursuit=Math.max(0,h.pursuit-t)
+      h.chainTime=Math.max(0,h.chainTime-t)
+      this.vertical(p,t)
+      if (h.stun>0) return
+
+      const drinking=h.action?.type==='flask'
+      let {x:dx,y:dy}=p.input
+      if (dx*dx+dy*dy>1) [dx,dy]=norm(dx,dy)
+      if (p.queue.jump && !h.jumpCd && !h.airborne && !h.dash && (!h.action || h.action.type==='slash')) {
+        this.clearMove(h)
+        h.action=null
+        h.attack=h.pursuit=p.queue.jump=0
+        h.airborne=true
+        h.airUsed=false
+        h.vz=jumpSpeed
+        h.jumpCd=.94
+        this.emit('jump',h,{dir:h.dir})
+      }
+      if (p.queue.dash && !h.dashCd && !h.dash && !drinking) {
+        this.clearMove(h)
+        if (this.zones.some(z=>z.progress>=.75 && within(h,z))) {
+          p.delayed.push({...ellipse(h.x,h.y,195,105),type:'echo',delay:.32})
+          p.echoes++
+          this.emit('echo',h,{dir:h.dir})
+        }
+        if (!dx && !dy) dx=h.dir
+        if (dx) h.dir=Math.sign(dx)
+        ;[dx,dy]=norm(dx,dy)
+        h.action={type:'dash', dx, dy, elapsed:0, duration:.17, grazed:new Set()}
+        h.invuln=Math.max(h.invuln,p.chips.has('shock') && p.chips.has('dash') ? .44 : (this.rift ? RIFT.player.dashInvuln : .29))
+        h.dash=true
+        h.attack=p.queue.dash=0
+        h.dashCd=h.dashMax
+        this.emit('dash',h,{dir:h.dir,dx,dy})
+        if (p.chips.has('blink')) this.fire(p,h,'blink',54)
+      } else if (p.queue.skill && !h.skillCd && !h.dash && !drinking) {
+        this.clearMove(h)
+        h.action={type:h.skill,elapsed:0,duration:.32}
+        h.skillCd=h.skillMax*(p.chips.has('burst') && p.chips.has('charge') ? .7 :1)
+        h.invuln=Math.max(h.invuln,h.skill==='dance' ? .8 :.29)
+        p.queue.skill=0
+        if (p.chips.has('singularity')) {
+          for (const a of this.enemies) {
+            if (a.kind!=='boss' && !a.dummy) {
+              a.x=h.x+h.dir*70
+              a.y=h.y
+              limit(a)
+              a.action=null
+              a.attack=a.windup=0
+            }
+            this.beam(p,a,h,'singularity')
+            this.damage(p,a,this.rift && a.kind==='boss' ? 90*RIFT.chips.bossSkillScale : 90,true)
+          }
+        }
+        this.cast(p,h,1)
+        if (p.chips.has('nova')) p.delayed.push({type:'nova',x:h.x,y:h.y,delay:.36})
+      } else if (this.rift && p.queue.flask && h.flasks>0 && h.hp>0 && h.hp<h.maxHp && !h.airborne && !h.dash && !h.charging && !drinking && (!h.action || h.action.type==='slash')) {
+        this.clearMove(h)
+        h.flasks--
+        h.action={type:'flask',elapsed:0,duration:RIFT.flask.duration}
+        h.move='flask'
+        h.drink=.001
+        h.attack=h.chainTime=h.pursuit=p.queue.flask=0
+        this.emit('flask',h,{state:'start',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
+      } else if (p.queue.heavy && !h.heavyCd && (!h.action || h.action.type==='slash')) {
+        h.action=null
+        h.attack=h.chainTime=h.pursuit=p.queue.heavy=0
+        if (h.airborne) {
+          h.move='slam'
+          h.heavyCd=h.heavyMax
+          h.action={type:'slam',elapsed:0,duration:.46,height:h.z}
+        } else {
+          h.charging=true
+          h.move='charge'
+          h.charge=0
+        }
+      } else if (p.queue.attack && !h.action && !h.charging && !(h.airborne && h.airUsed)) {
+        this.startSwing(p,dx)
+      }
+
+      if (h.charging) {
+        if (p.input.heavy) h.charge=Math.min(1,h.charge+t/chargeTime)
+        else this.releaseHeavy(p,dx)
+      }
+
+      const act=h.action
+      if (!act) {
+        if (dx) h.dir=Math.sign(dx)
+        h.moving=!!(dx||dy)
+      }
+      if (h.dash) {
+        const part=Math.min(t,act.duration-act.elapsed)/act.duration
+        h.x+=act.dx*174*part
+        h.y+=act.dy*130*part
+        limit(h)
+        if (p.chips.has('shock')) for (const a of this.enemies) {
+          if (act.grazed.has(a)||Math.abs(a.x-h.x)>65||Math.abs(a.y-h.y)>45) continue
+          act.grazed.add(a)
+          this.damage(p,a,28)
+        }
+      } else {
+        const speed=act?.type==='flask' ? 0 : h.charging ? .38 : h.airborne ? .94 : act ? .48 : 1
+        h.x+=dx*330*t*speed
+        h.y+=dy*224*t*speed
+        if (act?.lunge) {
+          const progress=Math.min(1,(act.elapsed+t)/act.travel)
+          const stride=progress-Math.min(1,act.elapsed/act.travel)
+          h.x+=act.lunge*stride
+          h.y+=(act.align||0)*stride
+        }
+        limit(h)
+      }
+      if (!act) return
+      act.elapsed+=t
+      if (act.type==='flask') {
+        h.attack=0
+        h.drink=clamp(act.elapsed/act.duration,0,1)
+      } else {
+        h.attack=h.dash?0:clamp(act.elapsed/act.duration,0,1)
+      }
+      if (act.type==='slash' && !act.sent && h.attack>=.28) {
+        act.sent=true
+        this.swing(p)
+      }
+      if (act.type==='heavy' && !act.sent && h.attack>=.26) {
+        act.sent=true
+        this.heavyStrike(p)
+      }
+      if (act.elapsed>=act.duration) {
+        if (act.type==='flask') {
+          this.heal(p,p,RIFT.flask.heal)
+          this.emit('flask',h,{state:'done',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
+        }
+        if (h.dash) h.pursuit=.32
+        h.attack=0
+        h.dash=false
+        h.action=null
+        this.clearMove(h)
+      }
+    }
+
+    startSwing(p,dx) {
+      const h=p.hero,w=p.weapon
+      if (dx) h.dir=Math.sign(dx)
+      const a=nearest(h,this.enemies,a=>Math.abs(a.y-h.y)<w.width+55 && Math.abs(a.x-h.x)<w.range+105)
+      if (a) h.dir=Math.sign(a.x-h.x)||h.dir
+      h.move=h.airborne?'air':h.pursuit?'pursuit':''
+      if (h.airborne) h.airUsed=true
+      h.pursuit=0
+      h.stage=h.move?2:h.chainTime?h.stage%3+1:1
+      const speed=(p.chips.has('tempo')?1.25:1)*(p.chips.has('infinite')?1.35:1)
+      const duration=(h.move ? .32 : w.period[h.stage-1])/speed
+      h.chainTime=duration+.44
+      p.queue.attack=0
+      h.action={type:'slash',elapsed:0,duration,sent:false}
+      if (h.move==='pursuit' && a) {
+        h.action.lunge=h.dir*clamp(Math.abs(a.x-h.x)-w.range*.55,0,105)
+        h.action.align=clamp(a.y-h.y,-36,36)
+        h.action.travel=duration*.26
+      }
+    }
+
+    swingEvent(p,range,name='') {
+      const h=p.hero
+      this.emit('swing',h,{dir:h.dir,stage:h.move?3:h.stage,range,weapon:h.weapon,
+        move:h.move,charge:h.charge,z:h.z,name})
+    }
+
+    releaseHeavy(p,dx) {
+      const h=p.hero,weapon=h.weapon
+      const target=nearest(h,this.enemies,a=>Math.abs(a.y-h.y)<105)
+      if (dx) h.dir=Math.sign(dx)
+      if (target) h.dir=Math.sign(target.x-h.x)||h.dir
+      h.move='heavy'
+      h.charging=false
+      h.heavyCd=h.heavyMax
+      const duration=weapon==='hammer'||weapon==='rifle' ? .58 : .44
+      const act=h.action={type:'heavy',elapsed:0,duration,sent:false,x:h.x,y:h.y}
+      act.travel=duration*.25
+      if (weapon==='katana') {
+        act.lunge=h.dir*(185+135*h.charge)
+        h.invuln=Math.max(h.invuln,.19)
+      } else if (weapon==='gauntlet' || weapon==='spear') {
+        const distance=weapon==='spear'?128:103
+        act.lunge=h.dir*(target?clamp(Math.abs(target.x-h.x)-59,0,distance):distance)
+        if (target) act.align=clamp(target.y-h.y,-32,32)
+      }
+    }
+
+    heavyStrike(p) {
+      const h=p.hero,act=h.action,move=moves[h.weapon]
+      const power=Math.round(move.min+(move.max-move.min)*h.charge)
+      const range={
+        blade:176+66*h.charge,gauntlet:129,spear:298+155*h.charge,
+        katana:Math.abs(act.lunge),pistol:556,rifle:1250,hammer:215,disc:447
+      }[h.weapon]
+      this.swingEvent(p,range,move.name)
+      switch (h.weapon) {
+        case 'blade':
+          this.area(p,h,range,89+35*h.charge,power,'heavy',true)
+          break
+        case 'spear':
+        case 'rifle': {
+          const rifle=h.weapon==='rifle'
+          const end={x:h.x+h.dir*range,y:h.y}
+          this.beam(p,h,end,h.weapon)
+          if (rifle) h.recoil=-h.dir*(410+390*h.charge)
+          for (const a of this.enemies) {
+            const dx=(a.x-h.x)*h.dir
+            if (dx>=-35 && dx<=range && Math.abs(a.y-h.y)<(rifle?48:63)) this.damage(p,a,power,true)
+          }
+          break
+        }
+        case 'katana':
+          this.beam(p,act,h,'katana')
+          for (const a of this.enemies) {
+            const dx=(a.x-act.x)*h.dir
+            if (dx>=-40 && dx<=range+55 && Math.abs(a.y-h.y)<76) {
+              this.damage(p,a,power,true)
+              p.delayed.push({type:'aftercut',delay:.23,target:a,power})
+            }
+          }
+          break
+        case 'hammer': {
+          const z=ellipse(h.x+h.dir*103,h.y,range,105+25*h.charge)
+          this.ring(p,z,'heavy')
+          for (const a of this.enemies) if (within(a,z)) {
+            this.damage(p,a,power,true)
+            if (a.kind!=='boss' && (!this.rift || a.kind!=='guard')) this.stun(a,.7+h.charge*.65)
+          }
+          break
+        }
+        case 'gauntlet':
+        case 'pistol':
+        case 'disc': {
+          const target=nearest(h,this.enemies,a=>Math.hypot(a.x-h.x,a.y-h.y)<=range)
+          const anchor=target||{x:h.x+h.dir*240,y:h.y}
+          if (h.weapon==='disc') this.beam(p,h,anchor,'disc')
+          const delay=h.weapon==='disc' ? .18 : h.weapon==='pistol' ? .07 : .10
+          for (let i=0;i<move.hits;i++) p.delayed.push({
+            type:h.weapon,delay:i*delay,x:anchor.x,y:anchor.y,dir:h.dir,power,range,last:i===move.hits-1
+          })
+          break
+        }
+      }
+    }
+
+    swing(p) {
+      const h=p.hero,w=p.weapon
+      const last=h.stage===3
+      const range=w.range+(h.move?45:last?(w.id==='katana'?75:20):0)
+      const width=w.width+(h.move?20:last && w.id==='blade'?30:0)
+      const base=h.move?Math.max(39,w.damage[1]*1.6):w.damage[h.stage-1]
+      const power=base*(p.chips.has('edge')?1.25:1)*(last && p.role==='ronin'?1.35:1)
+      const end={x:h.x+h.dir*range,y:h.y}
+      this.swingEvent(p,range,h.move==='air'?'空袭':h.move==='pursuit'?'闪步追击':'')
+      const targets=this.enemies.filter(a=>{
+        const dx=(a.x-h.x)*h.dir,extra=a.kind==='boss'?34:10
+        const behind=last&&w.id==='katana'?range:35
+        return a.hp>0 && dx>=-behind-extra && dx<=range+extra && Math.abs(a.y-h.y)<=width+extra/2
+      })
+      const first=nearest(h,targets)
+      if (w.id==='pistol') {
+        this.beam(p,h,first||end,w.id)
+        if (first) {
+          this.basic(p,first,power,last)
+          if (last) p.delayed.push({type:'double',delay:.088,target:first,power})
+        }
+      } else {
+        if (w.id==='disc'||w.id==='rifle') this.beam(p,h,end,w.id)
+        if (w.id==='disc') p.delayed.push({type:'return',delay:.21,x:end.x,y:end.y,power,last})
+        if (w.id==='hammer') this.ring(p,ellipse(h.x+h.dir*75,h.y,110,width),'hammer')
+        for (const a of targets) {
+          this.basic(p,a,power,last)
+          if (last && w.id==='hammer' && a.kind!=='boss' && !this.rift) this.stun(a,.68)
+        }
+      }
+      if (last && p.chips.has('blast')) {
+        const center=first||{x:h.x+h.dir*range*.58,y:h.y}
+        this.area(p,center,124,71,26,'blast')
+      }
+    }
+
+    basic(p,a,power,last) {
+      if (!this.damage(p,a,power,last,'basic')) return
+      const chips=p.chips,h=p.hero
+      p.hits++
+      if (chips.has('charge')) h.skillCd=Math.max(0,h.skillCd-.25)
+      if (chips.has('drain') && p.hits%5===0) {
+        this.heal(p,p,4)
+        if (chips.has('armor')) this.shield(p,6)
+      }
+      if (chips.has('harvest') && p.hits%7===0 && (!this.rift || RIFT.chips.harvestHits>0)) {
+        this.heal(p,p,this.rift ? RIFT.chips.harvestHits : 6)
+      }
+      if (chips.has('mirror')) p.delayed.push({type:'mirror',delay:.18,target:a,power:power*.55})
+      if (chips.has('chain')) {
+        const other=nearest(a,this.enemies,t=>t!==a)
+        if (other) {
+          this.beam(p,a,other,'chain')
+          this.damage(p,other,25)
+          if (chips.has('mirror')) p.delayed.push({type:'mirror',delay:.18,target:other,power:25*.55})
+        }
+      }
+      if (chips.has('orbital') && p.hits%6===0) this.bomb(p,a,88,1)
+      if (p.hits%4===0) {
+        if (p.role==='engineer') this.fire(p,h,'turret',36)
+        if (p.role==='medic') {
+          const low=this.players.filter(q=>q.hero.hp>0).sort((a,b)=>a.hero.hp-b.hero.hp)[0]
+          if (low) this.heal(p,low,this.rift ? RIFT.chips.medicHeal : 5)
+        }
+      }
+    }
+
+    heal(p,target,points) {
+      const h=target.hero
+      if (!h.hp || h.hp>=h.maxHp) return
+      const amount=Math.min(h.maxHp-h.hp,Math.round(points))
+      h.hp+=amount
+      p.healing+=amount
+      this.emit('heal',h,{targetId:target.id,amount},p)
+    }
+
+    shield(target,points) {
+      target.hero.shield=Math.min(60,target.hero.shield+Math.round(points))
+    }
+
+    stun(a,time) {
+      if (a.hp<=0 || a.invuln) return
+      a.action=null
+      a.windup=a.attack=0
+      a.stun=Math.max(a.stun,time)
+    }
+
+    beam(p,origin,target,weapon) {
+      this.emit('beam',origin,{tx:target.x,ty:target.y,weapon},p)
+    }
+
+    fire(p,origin,weapon,power,range=Infinity) {
+      const target=nearest(origin,this.enemies,a=>Math.hypot(a.x-origin.x,a.y-origin.y)<=range)
+      if (!target) return
+      this.beam(p,origin,target,weapon)
+      this.damage(p,target,power)
+    }
+
+    ring(p,z,effect) {
+      this.emit('skill',z,{rx:z.rx,ry:z.ry,effect},p)
+    }
+
+    area(p,pos,rx,ry,power,effect,heavy=false) {
+      const z=ellipse(pos.x,pos.y,rx,ry)
+      this.ring(p,z,effect)
+      for (const a of this.enemies) if (within(a,z)) this.damage(p,a,power,heavy)
+    }
+
+    bomb(p,target,power,radius) {
+      this.beam(p,{x:target.x,y:70},target,'barrage')
+      this.area(p,target,132*radius,85*radius,power,'barrage')
+    }
+
+    cast(p,pos,scale) {
+      const boost=p.chips.has('burst')
+      const power=scale*(boost?1.4:1), radius=boost?1.25:1
+      switch (p.hero.skill) {
+        case 'pulse':
+          this.area(p,pos,210*radius,100*radius,70*power,scale<1?'nova':'pulse',true)
+          break
+        case 'hack':
+          this.ring(p,ellipse(pos.x,pos.y,340*radius,135*radius),'hack')
+          this.projectiles.length=0
+          for (const a of this.enemies) {
+            this.beam(p,pos,a,'hack')
+            this.damage(p,a,48*power)
+            this.stun(a,(a.kind==='boss' ? .55 :1.6)*scale)
+          }
+          break
+        case 'barrage':
+        case 'dance': {
+          const dance=p.hero.skill==='dance'
+          this.ring(p,ellipse(pos.x,pos.y,155*radius,95*radius),p.hero.skill)
+          for (let i=0;i<(dance?5:3);i++) p.delayed.push({
+            type:p.hero.skill,x:pos.x,y:pos.y,power,radius,delay:i*(dance ? .13 :.27)
+          })
+          break
+        }
+        case 'aegis':
+          for (const q of this.players) if (q.hero.hp>0) this.shield(q,18*power)
+          this.area(p,pos,188*radius,106*radius,55*power,'aegis',true)
+          break
+        case 'heal':
+          this.projectiles.length=0
+          for (const q of this.players) if (q.hero.hp>0) {
+            this.ring(p,ellipse(q.hero.x,q.hero.y,105,58),'heal')
+            this.heal(p,q,24*power*(this.rift ? RIFT.chips.healScale : 1))
+          }
+          break
+        case 'turret':
+          this.ring(p,ellipse(pos.x,pos.y,66,36),'turret')
+          this.turrets.push({playerId:p.id,x:pos.x,y:pos.y,life:4.2,next:0,power:20*power,range:690*radius,shots:7})
+          break
+        case 'dice': {
+          const roll=()=>1+Math.floor(this.random()*6)
+          const number=(p.luck || p.chips.has('fortune'))?Math.max(roll(),roll()):roll()
+          const target=nearest(pos,this.enemies)||pos
+          this.emit('luck',pos,{amount:number,label:'骰点 '+number},p)
+          this.area(p,target,195*radius,110*radius,(number===6?260:20+number*21)*power,'dice',true)
+          break
+        }
+      }
+    }
+
+    updateTurrets(t) {
+      for (const turret of this.turrets) {
+        turret.life-=t
+        const p=this.players.find(p=>p.id===turret.playerId)
+        if (p.hero.hp<=0) turret.life=0
+        if (turret.life>0 && turret.shots && (turret.next-=t)<=0) {
+          this.fire(p,turret,'turret',turret.power,turret.range)
+          turret.next+=.6
+          turret.shots--
+        }
+      }
+      this.turrets=this.turrets.filter(t=>t.life>0)
+    }
+
+    trigger(p,d) {
+      switch (d.type) {
+        case 'gauntlet':
+          for (const a of this.enemies) {
+            const dx=(a.x-p.hero.x)*d.dir
+            if (dx>=-35 && dx<=d.range && Math.abs(a.y-p.hero.y)<62) {
+              this.beam(p,p.hero,a,'gauntlet')
+              this.damage(p,a,d.power,d.last)
+            }
+          }
+          break
+        case 'pistol':
+          this.fire(p,p.hero,'pistol',d.power,d.range)
+          break
+        case 'disc':
+          this.area(p,d,124,79,d.power,'heavy',d.last)
+          break
+        case 'aftercut':
+          if (d.target.hp>0) {
+            this.beam(p,p.hero,d.target,'katana')
+            this.damage(p,d.target,d.power,true)
+          }
+          break
+        case 'nova': this.cast(p,d,.7); break
+        case 'echo': this.area(p,d,d.rx,d.ry,p.role==='ninja'?96:48,'echo'); break
+        case 'barrage': {
+          const a=nearest(d,this.enemies)
+          if (a) this.bomb(p,a,43*d.power,d.radius)
+          break
+        }
+        case 'dance': this.fire(p,d,'dance',28*d.power,310*d.radius); break
+        case 'mirror':
+        case 'double': {
+          if (d.target.hp<=0) break
+          this.beam(p,p.hero,d.target,d.type==='double'?'pistol':'mirror')
+          if (d.type==='double') this.basic(p,d.target,d.power,true)
+          else this.damage(p,d.target,d.power)
+          break
+        }
+        case 'return': {
+          // The moving catch point lets the player sweep a second lane.
+          const h=p.hero,dx=h.x-d.x,dy=h.y-d.y
+          this.beam(p,d,h,'disc')
+          for (const a of this.enemies) {
+            const u=clamp(((a.x-d.x)*dx+(a.y-d.y)*dy)/(dx*dx+dy*dy||1),0,1)
+            if (Math.hypot(a.x-d.x-dx*u,a.y-d.y-dy*u)<57) this.basic(p,a,d.power,d.last)
+          }
+          break
+        }
+      }
+    }
+
+    luckyMultiplier(p) {
+      if (!p.luck && !p.chips.has('fortune')) return 1
+      if (!(p.misses>=4 && p.chips.has('fortune')) && this.random()>=p.luck) {
+        p.misses++
+        return 1
+      }
+      p.misses=0
+      const top=this.rift ? RIFT.chips.jackpotMax : 7
+      let bonus=p.chips.has('jackpot')?(this.random()<.25?top:3):2
+      if (p.chips.has('lucky') && p.chips.has('fortune')) bonus*=2
+      this.emit('luck',p.hero,{amount:bonus,label:'幸运 ×'+bonus},p)
+      return bonus
+    }
+
+    damage(p,a,power,heavy=false,source='effect') {
+      if (a.invuln || a.hp<=0) return false
+      const h=p.hero,chips=p.chips
+      let rate=chips.has('crit') ? .35 :.1
+      if (source==='basic') {
+        if (p.role==='gunner') rate+=Math.abs(a.x-h.x)>240 ? .3 :.15
+        if (heavy && chips.has('edge') && chips.has('tempo')) rate=1
+      }
+      const crit=this.random()<rate
+      if (chips.has('combo')) power*=1+.04*Math.min(10,p.combo)
+      if (chips.has('fury') && h.hp<=50) power*=2
+      const raw=Math.round(power*(crit?1.75:1)*this.luckyMultiplier(p))
+      const amount=a.dummy?raw:Math.min(a.hp,raw)
+      const dir=Math.sign(a.x-h.x)||h.dir
+      if (!a.dummy) a.hp-=amount
+      a.hurt=1
+      p.damage+=amount
+      p.maxHit=Math.max(p.maxHit,amount)
+      if (crit) p.crits++
+      p.comboLife=2.5
+      p.bestCombo=Math.max(p.bestCombo,++p.combo)
+      this.freeze=Math.max(this.freeze,(heavy||crit ? .052 :.025)/this.players.length)
+      this.emit('hit',a,{target:a.kind,amount,crit,dir},p)
+      if (!a.hp) {
+        p.kills++
+        this.kills++
+        this.emit('kill',a,{target:a.kind},p)
+        if (chips.has('harvest')) this.heal(p,p,this.rift ? RIFT.chips.harvestKill : 8)
+      } else if (a.kind==='boss') {
+        if (a.phase===1 && a.hp<=a.maxHp/2) {
+          a.phase=2
+          a.invuln=.82
+          a.attack=a.windup=a.pattern=a.stun=0
+          this.projectiles.length=0
+          this.warn(a,'quake',.98,[ellipse(a.x,a.y,216,119)],this.rift ? RIFT.damage.bossQuake : 17,h)
+          this.emit('phase',a,{phase:2},p)
+        }
+      } else if (!a.dummy) {
+        if (this.rift) {
+          if (source==='basic') {
+            if (!a.action) a.recoil=dir*(heavy?110:52)
+          } else if (heavy && a.kind!=='guard' && (!a.action || a.action.mode==='warn')) {
+            this.stun(a,.34)
+            a.recoil=dir*360
+          } else if (!a.action) {
+            a.recoil=dir*(heavy?120:52)
+          }
+        } else if (!a.action || (heavy && a.action.mode==='warn' && a.kind!=='guard')) {
+          this.stun(a,heavy ? .34 :.115)
+          a.recoil=dir*(heavy?360:72)
+        }
+      }
+      if (source!=='storm' && chips.has('storm') && p.combo%8===0) {
+        for (const target of this.enemies) if (target.hp>0) {
+          this.beam(p,{x:target.x,y:70},target,'storm')
+          this.damage(p,target,this.rift && target.kind==='boss' ? 95*RIFT.chips.bossSkillScale : 95,false,'storm')
+        }
+      }
+      return true
+    }
+
+    wound(p,amount,dir,source=null) {
+      const h=p.hero
+      if (h.invuln>0 || h.hp<=0) return
+      const wasDrinking=h.action?.type==='flask'
+      amount=Math.round(amount*(p.chips.has('armor') ? .75 :1)*(p.role==='tank' ? .7 :1)*(this.rift && p.chips.has('infinite') ? RIFT.chips.infiniteVuln :1))
+      const absorbed=Math.min(amount,h.shield)
+      h.shield-=absorbed
+      amount=Math.min(h.hp,amount-absorbed)
+      h.hp-=amount
+      const key=source||'unknown'
+      if (amount>0) p.taken[key]=(p.taken[key]||0)+amount
+      h.invuln=this.rift ? RIFT.player.invuln : .83
+      h.stun=this.rift ? RIFT.player.stun : .16
+      h.hurt=1
+      h.action=null
+      this.clearMove(h)
+      h.pursuit=0
+      h.moving=h.dash=false
+      h.recoil=dir*410
+      h.attack=h.chainTime=p.combo=p.comboLife=0
+      this.freeze=.075/this.players.length
+      if (wasDrinking) this.emit('flask',h,{state:'broken',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
+      this.emit('hit',h,{target:'hero',amount,absorbed,crit:false,dir,source:key})
+      if (h.hp===0) {
+        h.z=h.vz=0
+        h.airborne=false
+        if (p.chips.has('phoenix') && !p.revived) {
+          const revHp=this.rift ? RIFT.chips.phoenixHp : 55
+          p.revived=true
+          h.hp=revHp
+          p.healing+=revHp
+          h.invuln=2
+          this.emit('heal',h,{targetId:p.id,amount:revHp})
+          this.ring(p,ellipse(h.x,h.y,160,90),'phoenix')
+        } else {
+          p.killedBy=key
+          p.delayed.length=0
+          this.emit('down',h,{source:key})
+        }
+      }
+    }
+
+    enemy(a,t,h) {
+      if (a.stun > 0) return
+      const act = a.action
+      if (act) {
+        act.elapsed += t
+        const progress = clamp(act.elapsed/act.duration,0,1)
+        if (act.mode === 'warn') {
+          a.windup = progress
+          if (progress === 1) this.resolve(a,act)
+          else for (const z of act.zones) {
+            z.progress = progress
+            this.zones.push(z)
+          }
+        } else {
+          a.attack = progress
+          if (act.endX != null) a.x = act.x + (act.endX-act.x)*(1-(1-progress)**2)
+          if (progress === 1) {
+            a.action = null
+            a.attack = 0
+          }
+        }
+        return
+      }
+
+      const dx = h.x-a.x, dy = h.y-a.y
+      const x = Math.abs(dx), y = Math.abs(dy)
+      a.dir = Math.sign(dx) || a.dir
+      if (a.kind === 'boss') {
+        this.stationMaster(a,t,x,y,h)
+      } else if (a.kind === 'drone') {
+        // A brief stationary aim and recovery window lets short weapons close the gap.
+        if (x > 530 || y > 145) this.seek(a,h,t,134,390)
+        else if (!a.cooldown) this.warn(a,'shot',this.rift ? RIFT.warn.drone : .77,[ellipse(h.x,h.y,34,25)],this.rift ? RIFT.damage.drone : 8,h)
+      } else {
+        const dog = a.kind === 'hound'
+        if (!a.cooldown && x < (dog?176:108) && y < (dog?44:52)) {
+          if (dog) this.rush(a,h,207,49,this.rift ? RIFT.warn.hound : .62,this.rift ? RIFT.damage.hound : 8)
+          else this.warn(a,'cleave',this.rift ? RIFT.warn.guard : .68,[rect(a.x+a.dir*57,a.y,100,62)],this.rift ? RIFT.damage.guard : 13,h)
+        } else if (x > (dog?121:80) || y > 36) this.seek(a,h,t,dog?189:126,dog?95:60)
+      }
+    }
+
+    seek(a,h,t,speed,stop) {
+      let dx = h.x-a.x, dy = h.y-a.y
+      dx = Math.sign(dx)*Math.max(0,Math.abs(dx)-stop)
+      dy *= 1.7
+      // Keep the silhouettes separate when several pursuers approach in one lane.
+      for (const other of this.enemies) {
+        if (other === a || other.hp <= 0) continue
+        const gapX = a.x-other.x, gapY = a.y-other.y
+        if (Math.abs(gapX)<68 && Math.abs(gapY)<32) {
+          dx += (Math.sign(gapX)||1)*(68-Math.abs(gapX))*.8
+          dy += (Math.sign(gapY)||1)*(32-Math.abs(gapY))
+        }
+      }
+      const distance = Math.hypot(dx,dy)
+      if (distance < 3) return
+      a.moving = true
+      a.x += speed * t * dx/distance
+      a.y += speed * t * dy/distance * .73
+      limit(a)
+    }
+
+    stationMaster(a,t,x,y,h) {
+      const hot = a.phase === 2
+      if (a.cooldown > 0) {
+        if (a.cooldown < .38 && (x>160 || y>60)) this.seek(a,h,t,hot?210:156,90)
+        return
+      }
+      const pattern = a.pattern++ % 4
+      if (pattern === 2) {
+        const marks = [ellipse(h.x,h.y,93,60)]
+        const side = h.x<640 ? 1 : -1
+        for (const i of [-1,1]) marks.push(ellipse(h.x+i*235,h.y+i*50,92,64))
+        if (hot) marks.push(ellipse(h.x+side*440,h.y,92,76))
+        if (hot && this.rift && marks.length<RIFT.bossMines2) {
+          marks.push(ellipse(clamp(h.x+side*220,120,1160),clamp(h.y-side*75,435,625),90,62))
+        }
+        this.warn(a,'mines',hot ? .78 : .98,marks,this.rift ? RIFT.damage.bossMines : 15,h)
+      } else if (hot && pattern === 0) {
+        this.warn(a,'fan',.81,[ellipse(h.x,h.y,67,42)],this.rift ? RIFT.damage.bossFan : 10,h)
+      } else if (x > 193 || y > 80 || pattern === 0) {
+        if (y > 61) {
+          a.pattern--
+          this.seek(a,h,t,hot?247:190,135)
+        } else {
+          this.rush(a,h,clamp(x+136,290,945),hot?78:72,hot ? .72 : .94,this.rift ? RIFT.damage.bossRush : 16)
+        }
+      } else {
+        const slamTime = this.rift ? (hot ? RIFT.warn.bossSlam2 : RIFT.warn.bossSlam1) : (hot ? .69 : .9)
+        this.warn(a,'slam',slamTime,[ellipse(a.x+a.dir*96,a.y,169,97)],this.rift ? RIFT.damage.bossSlam : 19,h)
+      }
+    }
+
+    rush(a,h,distance,width,time,damage) {
+      const endX = clamp(a.x+a.dir*distance,62,1218)
+      const mid = (endX+a.x)*.5
+      this.warn(a,'rush',time,[rect(mid,a.y,Math.abs(endX-a.x)*.5+32,width)],damage,h)
+      a.action.endX = endX
+    }
+
+    warn(a,type,duration,zones,amount,h) {
+      a.action = {type,mode:'warn',elapsed:0,duration,zones,amount,targetId:h.id,aimX:h.x,aimY:h.y}
+      a.windup = .001
+      this.zones.push(...zones)
+    }
+
+    resolve(a,act) {
+      a.windup = 0
+      a.attack = .001
+      const boss = a.kind === 'boss'
+      const source = a.kind + ':' + act.type
+      if (act.type === 'shot' || act.type === 'fan') {
+        const angle = Math.atan2(act.aimY-a.y, act.aimX-a.x)
+        for (const offset of (boss ? [-.56,-.28,0,.28,.56] : [0])) {
+          const vx = Math.cos(angle+offset)*(boss?436:329)
+          const vy = Math.sin(angle+offset)*(boss?436:329)
+          const p = {x:a.x,y:a.y,vx,vy,amount:act.amount,source}
+          this.projectiles.push(p)
+          this.emit('shot',p,{vx,vy,playerId:act.targetId})
+        }
+      } else for (const z of act.zones) {
+        this.emit('strike',z,{kind:z.kind,rx:z.rx,ry:z.ry,playerId:act.targetId})
+        for (const p of this.players) if (p.hero.z<36 && within(p.hero,z)) this.wound(p,act.amount,a.dir,source)
+      }
+      a.action = {type:act.type,mode:'strike',elapsed:0,duration:boss ? .34 : .23,x:a.x,endX:act.endX}
+      a.cooldown = boss ? (a.phase === 2 ? .87 : 1.17) : a.kind === 'drone' ? (this.rift ? RIFT.cooldown.drone : 1.79) : 1.16
+    }
+
+    bullets(t) {
+      for (let i=this.projectiles.length-1;i>=0;i--) {
+        const shot=this.projectiles[i]
+        shot.x+=shot.vx*t
+        shot.y+=shot.vy*t
+        const victim=this.players.find(p=>p.hero.hp>0 && p.hero.z<62 && Math.abs(shot.x-p.hero.x)<28 && Math.abs(shot.y-p.hero.y)<25)
+        if (victim) this.wound(victim,shot.amount,Math.sign(shot.vx),shot.source)
+        else if (shot.x>-18 && shot.x<1298 && shot.y>370 && shot.y<697) continue
+        this.projectiles.splice(i,1)
+      }
+    }
+  }
+
+  globalThis.Battle=Battle
+})()

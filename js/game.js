@@ -1,0 +1,813 @@
+(()=>{
+  'use strict'
+  const $ = sel=>document.querySelector(sel)
+  const screen = $('#screen'), world = $('#world'), utilities = $('#utilities')
+  const storeKey = 'neon-rift:chapter1:v1'
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints>0
+  const rooms = {gate:'七号站台',lab:'紧急维修间',rail:'货运轨道',core:'记忆库'}
+  const {chips,weapons} = Battle
+  const chip = id=>chips.find(c=>c.id===id)
+  const weapon = id=>weapons.find(w=>w.id===id)
+  const {find,sets,tag,cards,badges}=Loadout
+  const sample = list=>list[Math.floor(Math.random()*list.length)]
+  const clock = seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>('0'+n).slice(-2)).join(':')
+  const defaults = {runs:0,wins:0,record:0,fastest:0,seen:[],endings:[],routes:[],save:null,
+    riftWins:0,riftFastest:0,riftLeastDeaths:null,
+    music:40,fx:75,muted:false,shake:motion,rain:motion,damage:true}
+  let db = {...defaults}, local = true, toastTimer
+  try { db = {...defaults, ...JSON.parse(localStorage.getItem(storeKey))} }
+  catch { local=false }
+  function notice(msg) {
+    $('#notice').textContent=msg
+    clearTimeout(toastTimer)
+    toastTimer=setTimeout(()=>$('#notice').textContent='',2300)
+  }
+  function persist(){
+    try {localStorage.setItem(storeKey,JSON.stringify(db))}
+    catch {if(local) notice('存档不可写，进度仅在本次打开期间保留'); local=false}
+  }
+  function addOnce(list,val){ if(!list.includes(val)) list.push(val) }
+  let run=db.save, page='', previous='home', battle, arena, cursor=0, choices=[], finished=0
+  let duo, camp, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
+  let weaponPool=null, weaponRerolls=0
+  if(run){run.role??='ronin';run.skill??='pulse';run.fortune??='base';run.difficulty??=run.contract==='rift'?'rift':'normal'}
+  let last=performance.now()
+  const held=new Set(), taps=new Set()
+  let joyX=0, joyY=0, stickID=null
+  const music = new Audio('assets/audio/night.mp3')
+  music.loop=true
+  let hasGesture=false
+  const sounds={}, played={}
+  for(const name of ['slash','dash','hit','pulse','select']){
+    const clip=new Audio('assets/audio/'+name+'.mp3')
+    sounds[name]=[clip,clip.cloneNode()]
+  }
+  function mix(){
+    music.volume=db.music*.006*(page==='pause' ? .52 : 1)
+    if(!db.music||db.muted||document.hidden) music.pause()
+    else if(hasGesture&&music.paused) music.play().catch(()=>{})
+  }
+  function sfx(name){
+    if(!hasGesture||db.muted||!db.fx||document.hidden) return
+    const now=performance.now()
+    if(now-played[name]<55) return
+    played[name]=now
+    const pool=sounds[name], a=pool.find(item=>item.paused)||pool[0]
+    a.volume=db.fx*.01*(name==='select' ? .6 : 1)
+    a.currentTime=0
+    a.play().catch(()=>{})
+  }
+  function gesture(){if(!hasGesture){hasGesture=true;mix()}}
+  window.addEventListener('pointerdown',gesture)
+  document.body.classList.toggle('touch',touch)
+  function util(action,label,shape){
+    return `<button class="utility" title="${label}" aria-label="${label}" data-action="${action}">${icon(shape)}</button>`
+  }
+  const titleDrops=Array.from({length:76},()=>[Math.random(),Math.random(),.55+Math.random()*1.1])
+  let titleCanvas=null, titleCtx=null
+  function drawTitleRain(t){
+    if(!titleCtx) return
+    titleCtx.clearRect(0,0,1280,720)
+    if(!motion||!db.rain) return
+    titleCtx.strokeStyle='rgba(225,232,240,.13)'
+    titleCtx.lineWidth=1
+    titleCtx.beginPath()
+    for(const [x,y,z] of titleDrops){
+      const p=(y+t*(.55+z*.35))%1
+      const X=((x-p*.11)+1)%1*1280, Y=p*720
+      titleCtx.moveTo(X,Y)
+      titleCtx.lineTo(X-3*z,Y+24*z)
+    }
+    titleCtx.stroke()
+  }
+  function toolsUI(){
+    const fs=!!document.fullscreenElement
+    const toggleFS=document.fullscreenEnabled?util('full',fs?'退出全屏':'全屏',fs?'exit':'full'):''
+    utilities.innerHTML=page==='practice'?util('retry-practice','重置训练','reload')+util('back','返回街机','close')
+      :page==='coop'?util('match-menu','对局菜单','pause')
+      :page==='battle'?util('pause','暂停','pause')
+      :page==='title'?util('mute',db.muted?'开启声音':'静音',db.muted?'mute':'sound')+toggleFS
+      :page==='home'?util('settings','系统设置','gear')+util('mute',db.muted?'开启声音':'静音',db.muted?'mute':'sound')+toggleFS:''
+  }
+  document.addEventListener('fullscreenchange',toolsUI)
+  function choose(i){
+    if(!choices.length) return
+    choices[cursor]?.classList.remove('active')
+    cursor=(i+choices.length)%choices.length
+    choices[cursor].classList.add('active')
+  }
+  function resetInput(){
+    held.clear();taps.clear();joyX=joyY=0;stickID=null
+    $('#stick i').style.transform=''
+    document.querySelectorAll('[data-touch]').forEach(el=>el.classList.remove('pressed'))
+  }
+  function show(id,markup='',focus=0){
+    resetInput()
+    page=id
+    $('#notice').textContent=''
+    document.body.dataset.page=id
+    const inWorld=['practice','coop','match-menu','match-choices','match-result','pause','battle','abandon','loot','route','judgment','result'].includes(id)||
+      (['settings','guide'].includes(id)&&previous==='pause')
+    world.hidden=!inWorld
+    $('#cover').hidden=inWorld
+    $('#touch').hidden=page!=='practice'&&page!=='battle'&&(page!=='coop'||duo.local)
+    const flaskBtn=$('[data-touch=flask]')
+    if(flaskBtn)flaskBtn.hidden=!(page==='battle'&&run?.contract==='rift')
+    if(page==='battle'||page==='coop'||page==='practice')$('[data-touch=skill]').textContent='技能'
+    screen.innerHTML=markup
+    choices=[...screen.querySelectorAll('[data-nav]:not(:disabled)')]
+    cursor=0
+    choose(focus)
+    toolsUI(); mix()
+    last=performance.now()
+  }
+  function title(){
+    previous='title'
+    arena=battle=null
+    run=db.save
+    const saved=db.save
+    const items=saved?[
+      ['start','继续行动','自动存档 · '+rooms[saved.room],true],
+      ['enter-camp','进入余烬酒吧','武器工坊 · 调酒台 · 训练街机',false],
+      ['duo','双人行动','同屏双人 / 局域网联机',false],
+      ['archive','行动档案',`通关 ${db.wins} · 信用点 ${db.credits}`,false],
+      ['settings','系统设置','音效 · 画面 · 操作',false]
+    ]:[
+      ['enter-camp','进入余烬酒吧','余烬酒吧 · 接取委托',true],
+      ['duo','双人行动','同屏双人 / 局域网联机',false],
+      ['archive','行动档案',`通关 ${db.wins} · 信用点 ${db.credits}`,false],
+      ['guide','操作指南','招式说明 · 键位',false],
+      ['settings','系统设置','音效 · 画面',false]
+    ]
+    show('title',`<div class="title-screen">
+      <div class="title-art" aria-hidden="true"></div>
+      <canvas id="title-rain" width="1280" height="720" aria-hidden="true"></canvas>
+      <header class="title-top">
+        <span class="title-meta">LINE 07<i></i>LAST TRAIN<i></i>23:57</span>
+        <span class="title-ver">${db.riftWins?'<em class="rift-stamp">断层行者</em>':''}v0.3</span>
+      </header>
+      <div class="title-body">
+        <div class="title-tag"><span>CHAPTER 01</span><b>末班车</b></div>
+        <h1 class="title-mark">
+          <img src="assets/logotype.svg" alt="霓虹断层" draggable="false">
+          <small>NEON RIFT</small>
+        </h1>
+        <p class="title-epigraph">七号站将在午夜断电。四十七名乘客的回声，仍在轨道尽头。</p>
+        <nav class="title-nav" aria-label="主菜单">${items.map(([action,label,sub,primary],i)=>`
+          <button data-nav data-action="${action}" class="title-item${primary?' is-primary':''}">
+            <span class="t-idx">0${i+1}</span>
+            <span class="t-label">${label}</span>
+            <span class="t-sub">${sub}</span>
+            <span class="t-arrow" aria-hidden="true">→</span>
+          </button>`).join('')}
+        </nav>
+      </div>
+      <footer class="title-foot">
+        <span>${touch?'轻触选项进入':'↑ ↓ 选择　·　ENTER 确认'}</span>
+        <span>EMBER DISTRICT // 07</span>
+      </footer>
+    </div>`,0)
+    titleCanvas=$('#title-rain')
+    titleCtx=titleCanvas?.getContext('2d')||null
+    drawTitleRain(performance.now()*.001)
+  }
+  function home(){
+    previous='home'
+    arena=battle=null
+    run=db.save
+    titleCanvas=titleCtx=null
+    camp.home()
+  }
+  function practice(){
+    const build={...camp.build,room:'practice',chips:[],hp:100}
+    arena=new Arena($('#field'),build,db,sfx,touch)
+    battle=new Battle({...build,onEvent:e=>arena.event(e)})
+    finished=0
+    show('practice')
+    arena.render(battle,0)
+  }
+  function weaponDraft(fresh=true){
+    if(fresh||!weaponPool){
+      weaponPool=Loadout.drawWeapons()
+      weaponRerolls=1
+    }
+    const rangeTag=r=>r<=160?'近战':r<=360?'中距':'远距'
+    const cardsMarkup=weaponPool.map((id,i)=>{
+      const w=weapon(id), move=Battle.moves[id]
+      const mastered=db.mastered?.includes(id)
+      return `<button data-nav data-action="pick-weapon:${id}" class="option weapon-card">
+        <div class="w-head"><span class="index">0${i+1}　/　${rangeTag(w.range)}</span>${mastered?'<em class="w-badge">已精通</em>':''}</div>
+        <canvas width="290" height="156" data-gun="${id}"></canvas>
+        <strong>${w.name}${icon('go')}</strong>
+        <span class="w-desc">${w.desc}</span>
+        <div class="w-specs">
+          <div><small>三连伤害</small><b>${w.damage.join(' / ')}</b></div>
+          <div><small>蓄力重击</small><b>${move.name} · ${move.min}–${move.max}</b></div>
+        </div>
+      </button>`
+    }).join('')
+    panel('weapon-draft','ARMORY ISSUE　/　'+Camp.contracts[contract].name,'开局武器配发',`
+      <p class="story">从本次随机配发的三件武器中择一携带，随后选择出战职业与主动技能。</p>
+      <div class="grid weapon-draft-grid">${cardsMarkup}</div>
+      <div class="footer">
+        <small>${weaponRerolls?'可免费换一批（配发 3 件全新武器）':'已更换批次，请从当前三件中选择'}</small>
+        <div class="draft-actions">${weaponRerolls?btn('reroll-weapons','换一批 × '+weaponRerolls,'reload'):''}${btn('back','返回委托','back')}</div>
+      </div>`,true,0)
+    Loadout.paint(camp.build)
+  }
+  function quest(id){
+    if(db.save)return resume()
+    contract=Camp.contracts[id]?id:'story'
+    if(contract==='wild'){
+      weaponPool=null; weaponRerolls=0
+      return editor(camp.build)
+    }
+    weaponDraft(!weaponPool)
+  }
+  function btn(id,label,ic='',cls=''){
+    return `<button class="btn ${cls}" data-nav data-action="${id}">${ic?icon(ic):''}${label}</button>`
+  }
+  function panel(id,tag,title,body,back=true,focus=0){
+    show(id,`<div class="veil"><section class="panel ${id}" aria-label="${title}">
+      <div class="panel-head"><div><div class="eyebrow">${tag}</div><h2>${title}</h2></div>
+      ${back?`<button data-action="back" class="close" aria-label="返回" title="返回 (Esc)">${icon('close')}</button>`:''}</div>
+      ${body}</section></div>`,focus)
+  }
+  const briefing = `<p class="lead">23:57　穹顶公司发来加急委托。</p><p class="story">“柒，七号站将在午夜断电。进记忆库，拿回末班车的记忆匣。”</p>
+    <p class="story">三年前，那趟车上的 47 名乘客同时失踪。今晚，妹妹的车票又刷了一次。</p>`
+
+  function editor(build,context=null){
+    draft={role:build.role,weapon:build.weapon,skill:build.skill}
+    editing=context
+    mission('role',true)
+  }
+  function mission(section='role',first=false){
+    tab=section
+    const pool=editing?null:weaponPool
+    const items=tab==='weapon'&&pool?pool:Battle[tab+'s'].map(i=>i.id)
+    const index=Math.max(0,items.indexOf(draft[tab]))
+    const stamp=editing?.title||'单人冒险　/　'+Camp.contracts[contract].name+(contract==='wild'?'　·　出发时随机换武器和技能':pool?'　·　已锁定本局配发武器':'')
+    panel('mission',stamp,editing?.title.includes('工坊')?'更改常用配装':'选择出战配置', Loadout.layout(draft,tab,editing,pool),true,first?3+items.length+1:3+index)
+    Loadout.paint(draft)
+  }
+  function changeBuild(id,val){
+    if(id==='tab')return mission(val)
+    const pool=editing?null:weaponPool
+    if(id==='role'){
+      const next=Loadout.preset(val)
+      draft=pool?{...next,weapon:draft.weapon}:next
+    }else if(id==='shuffle'){
+      const next=Loadout.random()
+      draft=pool?{...next,weapon:pool[Math.floor(Math.random()*pool.length)]}:next
+      tab='role'
+    }else draft[id]=val
+    mission(tab)
+  }
+  function newRun(){
+    db.loadout={...draft}
+    db.runs++
+    weaponPool=null; weaponRerolls=0
+    const difficulty=contract==='rift'?'rift':'normal'
+    run=Loot.start({...draft,contract,difficulty,room:'gate',kills:0,echoes:0,time:0,combo:0,route:'',seed:Math.floor(Math.random()*4294967296)})
+    camp.supply(run,contract)
+    if(db.wins)install(sample(chips.filter(c=>['common','rare'].includes(c.tier)&&!run.chips.includes(c.id))).id)
+    run.chips.forEach(id=>addOnce(db.seen,id))
+    checkpoint('fortune')
+    fortune()
+  }
+  function fortune(){
+    const f=Loot.fortunes[run.fortune]
+    const r=find('role',run.role)
+    const isRift=run.contract==='rift'
+    panel('fortune','CHAPTER 01　/　'+Camp.contracts[run.contract||'story'].name,'开局运势',`
+      <div class="brief">${briefing.replace('柒，','信使，')}</div>
+      <div class="reveal grade ${f.tier}">
+        <span>${icon(run.fortune==='jackpot'?'trophy':'dice')}<strong>${f.name}</strong></span>
+        <b>出现概率 ${f.chance}%　·　${f.desc}</b>
+      </div>
+      <div class="drops">${run.chips.map(id=>`<article>${tag(id)}<small>${chip(id).desc}</small></article>`).join('')}</div>
+      ${sets(run.chips)}
+      ${isRift?'<p class="tip rift-tip">断层规则：敌人伤害剧增且普攻无法打断，通关不自动回血，部分传说与回复芯片已收紧；进入记忆库前自动激活检查点。</p>':''}
+      <p class="supply-line">生命 ${run.hp} / 100${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　重击「${Battle.moves[run.weapon].name}」</p>
+      <div class="footer"><small>${r.alias}　/　${weapon(run.weapon).name}　/　${find('skill',run.skill).name}<br>${db.wins?'含首次通关奖励　·　额外芯片 ×1':'进入记忆库前打出 12 连击，可额外重抽一次'}</small>
+      ${btn('deploy','进入七号站台','go','primary')}</div>
+      <p class="mini">${touch?'摇杆移动　·　右侧按键攻击、闪避、技能'+(isRift?'和修复':''):'WASD 移动　　J 连击　　K 闪避　　L 技能　　U 重击　　I 跳跃'+(isRift?'　　Q 修复剂':'')}</p>`)
+  }
+  function stats(rows){
+    return `<div class="stats">${rows.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>`
+  }
+  const endings={
+    air:['那一站有人','你按下广播键。整座城听见有人逐个念出 47 个名字。第 47 个名字后，妹妹接过了话筒。“姐，别上末班车。我们还在下一站。”'],
+    corp:['签收人是柒','穹顶签收了记忆匣。凌晨，信使账户里多了一张三年前的电子回执。收件人是你，寄件人是妹妹。包裹只写着两个字——“快逃”。']
+  }
+  function archive(){
+    panel('archive','LOCAL RECORDS　/　07','行动档案',`
+      ${stats([['出发',db.runs],['通关',db.wins],['最高连击',db.record],['最快战斗',db.fastest?clock(db.fastest):'--:--']])}
+      ${db.duos?`<p class="mini">双人行动　${db.duos} 局　/　个人最高贡献　${db.bestScore} 分</p>`:''}
+      <div class="line"><h3>断层记录</h3><small>${db.riftWins?'已解锁酒吧称号「断层行者」':'通关断层委托解锁徽章与称号'}</small></div>
+      <div class="rift-record">
+        ${stats([['断层通关',db.riftWins||0],['最快通关',db.riftFastest?clock(db.riftFastest):'--:--'],['最少倒地',db.riftLeastDeaths!=null?db.riftLeastDeaths+' 次':'--'],['专属徽章',db.riftWins?'断层行者':'未解锁']])}
+        <div class="badges"><span class="${db.riftWins?'earned rift-badge':''}">${icon(db.riftWins?'skull':'lock')}断层行者</span></div>
+      </div>
+      <div class="line"><h3>训练徽章</h3><small>已掌握　${db.mastered.length} / 8</small></div>
+      <div class="badges">${weapons.map(w=>`<span class="${db.mastered.includes(w.id)?'earned':''}">${icon(db.mastered.includes(w.id)?'trophy':'lock')}${w.name}</span>`).join('')}</div>
+      <div class="line"><h3>记忆碎片</h3><small>结局　${db.endings.length} / 2</small></div>
+      <div class="files">${['air','corp'].map((id,i)=>`<article>${db.endings.includes(id)?
+        `<b>${icon('signal')}${endings[id][0]}</b><p>${endings[id][1]}</p>`:
+        `<b>${icon('lock')}未解密　/　0${i+1}</b><p>${['接通站台广播','完成公司的委托'][i]}后解锁</p>`}</article>`).join('')}</div>
+      <div class="line"><h3>芯片图鉴</h3><small>已装载　${db.seen.length} / ${chips.length}</small></div>
+      <div class="catalog">${chips.map(c=>`<div class="grade ${c.tier} ${db.seen.includes(c.id)?'known':''}">${icon(c.id)}<span>${c.name}<small>${c.desc}</small></span></div>`).join('')}</div>
+      <div class="line"><h3>联动套装</h3><small>同一人持有两枚时激活</small></div>
+      <div class="set-catalog">${Battle.sets.map(set=>`<article><b>${set.name}</b>　${set.ids.map(id=>chip(id).name).join(' ＋ ')}<small>${set.desc}</small></article>`).join('')}</div>
+      <div class="footer">${btn('back',previous==='title'?'返回标题':'回到酒吧','back')}</div>`)
+  }
+  function guide(){
+    panel('guide','FIELD MANUAL　/　07','操作指南',`
+      <div class="keys">${[
+        ['W A S D','移动','也可用方向键。上下走位，和敌人对齐再攻击。'],
+        ['J','连击','按住连续攻击，自动转向近处的敌人。第三击威力最大。'],
+        ['U','重击','轻点快攻，按住 0.8 秒蓄满后松开。每种武器的重击不同。'],
+        ['I','跳跃','腾空越过地面攻击。跳得够高还能躲避飞弹。'],
+        ['I → J','空袭','跳起接普攻，落地续按普攻直接打出第三击。'],
+        ['I → U','下砸','跳起接重击。起跳越高，砸地伤害越大。'],
+        ['K → J','追击','按 K 或空格闪避，闪避中或结束后 0.32 秒内接普攻突袭。'],
+        ['L','技能','释放你选的主动技能。冷却结束后可以再次使用。'],
+        ['Q','修复剂','断层模式专用。消耗 1 瓶恢复 45 生命，饮用 0.9 秒内无法移动且受击中断。'],
+        ['Esc','菜单','单人和同屏暂停，联机查看比分。训练场按 R 重置，Esc 退出。']
+      ].map(([k,title,desc])=>`<div><kbd>${k}</kbd><b>${title}</b><span>${desc}</span></div>`).join('')}</div>
+      <p class="tip"><b class="cyan">断层回声</b>　身处红色预警区时，等边框变黄再闪避。留在原地的残影会发动一次范围反击。</p>
+      <p class="mini">同屏按键依次为普攻、闪避、技能、重击、跳跃<br>1P　WASD 和 F G H R T　　 2P　方向键和 J K L U I</p>
+      <details class="move-list" open><summary>八种武器重击</summary>${weapons.map(w=>`<p><b>${w.name} · ${Battle.moves[w.id].name}</b>${Battle.moves[w.id].desc}</p>`).join('')}</details>
+      ${touch?'<p class="mini">触屏可在横屏下使用左侧摇杆与右侧技能键。</p>':''}
+      <div class="footer">${btn('back','返回','back')}</div>`)
+  }
+  function settings(focus=0){
+    const labels={music:'背景音乐',fx:'动作音效',muted:'全局静音',shake:'战斗震动',rain:'雨幕特效',damage:'伤害数字'}
+    panel('settings','SYSTEM CONFIG　/　07','系统设置',
+      `<div class="setting-list">${Object.entries(labels).map(([key,label])=>`<div><b>${label}</b>${
+        typeof db[key]==='boolean'?
+        `<button class="switch" role="switch" aria-checked="${db[key]}" data-nav data-action="toggle:${key}">${db[key]?'开启':'关闭'}<i></i></button>`:
+        `<input type="range" data-nav aria-label="${label}" data-range="${key}" value="${db[key]}" min="0" max="100" step="5"><output>${db[key]}%</output>`}</div>`).join('')}</div>
+      <div class="footer"><small>${local?'设置与房间进度自动保存在本机':'浏览器存储不可用，仅本次打开有效'}</small>${btn('back','返回','back')}</div>`,true,focus)
+  }
+
+
+  // A checkpoint contains room entry state, never an unfinished combat simulation.
+  function checkpoint(stage){
+    run.stage=stage
+    db.save=run
+    persist()
+  }
+  function install(id){
+    addOnce(run.chips,id)
+    addOnce(db.seen,id)
+  }
+  function loadRoom(){
+    arena=new Arena($('#field'),run,db,sfx,touch)
+    battle=new Battle({...run,onEvent:e=>arena.event(e)})
+    finished=0
+    if(run.stage==='battle') arena.render(battle,0)
+    else arena.background(arena.ctx)
+  }
+  function enter(room){
+    run.room=room
+    if(room==='rail'||room==='lab') run.route=room
+    if(run.contract==='rift'&&room==='core'){
+      if(!run.bossSnap) run.bossSnap={revived:!!run.revived}
+      run.hp=100
+      run.flasks=run.maxFlasks??Battle.rift.flask.max
+      run.revived=run.bossSnap.revived
+      run.bossCheckpoint=true
+    }
+    checkpoint('battle')
+    loadRoom()
+    show('battle')
+    if(run.contract==='rift'&&room==='core') notice('记忆库检查点已激活　·　生命与修复剂已补满')
+    else if(run.room==='core'&&Loot.sets(run.chips).length) notice('套装激活　/　'+Loot.sets(run.chips).map(set=>set.name).join('、'))
+  }
+  function resume(){
+    if(!run){camp.board();return}
+    if(run.stage==='fortune')return fortune()
+    loadRoom()
+    if(run.stage==='battle') show('battle')
+    else ({loot,route,judgment})[run.stage]()
+  }
+  function endRoom(){
+    run.time+=battle.time
+    run.kills+=battle.kills
+    run.echoes=(run.echoes||0)+battle.echoes
+    run.hp=battle.hero.hp
+    if(run.contract==='rift'){
+      run.flasks=battle.hero.flasks
+      run.revived=battle.players[0].revived
+    }
+    const attemptTaken=battle.players[0].taken||{}
+    run.taken=run.taken||{}
+    if(run.contract==='rift'&&run.room==='core'){
+      run.attemptTaken=attemptTaken
+    }else{
+      for(const [k,v] of Object.entries(attemptTaken)) run.taken[k]=(run.taken[k]||0)+v
+      run.attemptTaken=run.taken
+    }
+    run.killedBy=battle.players[0].killedBy||null
+    if(run.room!=='core'&&run.combo<12&&battle.bestCombo>=12) run.roll++
+    run.combo=Math.max(run.combo,battle.bestCombo)
+    db.record=Math.max(db.record,run.combo)
+    if(battle.status==='lost'){
+      if(run.contract==='rift') run.deaths=(run.deaths||0)+1
+      return result()
+    }
+    if(run.room==='core') return judgment()
+    if(run.route) addOnce(db.routes,run.route)
+    if(run.contract==='rift'){
+      run.heal=0
+      if(run.room==='lab'){
+        run.maxFlasks=Math.min(4,(run.maxFlasks||Battle.rift.flask.max)+Battle.rift.flask.labBonus)
+        run.flasks=run.maxFlasks
+        run.flaskRefill=true
+      }else run.flaskRefill=false
+    }else{
+      const heal=run.room==='lab'?55:20
+      run.heal=Math.min(100-run.hp,heal)
+      run.hp+=run.heal
+    }
+    run.rewards=run.room==='rail'?2:1
+    deal()
+  }
+
+  function deal(omit=[]){
+    run.offers=Loot.offer(run,omit)
+    loot()
+  }
+  function loadout(){return badges(run)+sets(run.chips)}
+  function loot(){
+    checkpoint('loot')
+    const extra=run.room==='rail'&&run.rewards===1
+    const clue={
+      gate:'闸机吐出半截旧车票。磨损的磁条里，竟然还藏着一段录音。',
+      lab:'维修日志　“第 47 号乘客记忆稳定。有人调用广播时，请勿断电。”',
+      rail:extra?'集装箱深处响起报站声。下一站，记忆库。':'装运清单的收件人是穹顶公司。货物栏里，妹妹的名字排在最后。'
+    }
+    const statusLine=run.contract==='rift'
+      ? (extra?`额外改装机会　·　生命 ${run.hp} / 100　·　修复剂 ${run.flasks} / ${run.maxFlasks}`
+        :run.flaskRefill?`修复剂上限 +1 并补满 (${run.flasks} / ${run.maxFlasks})　·　生命 ${run.hp} / 100`
+        :`断层无自动修复　·　生命 ${run.hp} / 100　·　修复剂 ${run.flasks} / ${run.maxFlasks}`)
+      : `${extra?'额外改装机会':run.heal?`生命修复 +${run.heal}`:'生命已满'}　${run.hp} / 100`
+    panel('loot',`AREA CLEAR　/　${rooms[run.room]}`,extra?'轨道额外补给':'选择一枚芯片',`
+      <p class="story">${clue[run.room]}</p>
+      <div class="line"><b class="cyan">${statusLine}</b><small>${run.rewards>1?'本次可选 2 枚，分两次装载':'装载后，本局持续生效'}</small></div>
+      ${cards(run,run.offers,'chip')}
+      ${loadout()}
+      <div class="footer"><small>${run.combo>=12?'支线完成　·　达成 12 连击':'支线　·　达成 12 连击额外重抽一次'}</small>
+      ${run.roll?btn('roll','重抽 × '+run.roll,'reload'):'<small>选择芯片继续</small>'}</div>`,false)
+  }
+  function route(){
+    checkpoint('route')
+    const isRift=run.contract==='rift'
+    panel('route','ROUTE SELECT　/　02','前往记忆库',`
+      <p class="story">车票里传来妹妹久违的声音。“姐，如果你还能听见我，去找站长。”</p>
+      <div class="grid pair">${['lab','rail'].map((id,i)=>`<button data-nav data-action="room:${id}" class="option destination">
+        <img src="assets/${id}.jpg" alt="">
+        <span class="index">${i?'高危　/　3 波敌人':'常规　/　2 波敌人'}</span>
+        <strong>${rooms[id]}${icon('go')}</strong>
+        <span>${isRift?(i?'不补充修复剂，清场装载两枚芯片。':'清场补满修复剂且上限 +1，装载一枚芯片。'):(i?'清场修复 20 点生命，装载两枚芯片。':'清场修复 55 点生命，装载一枚芯片。')}</span>
+        </button>`).join('')}</div>
+      ${loadout()}<p class="mini">当前生命 ${run.hp} / 100${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}`:''}　·　两条路线均通往站长所在的记忆库</p>`,false)
+  }
+  function judgment(){
+    checkpoint('judgment')
+    panel('judgment','MEMORY 47　/　最后一条录音','谁来签收？',`
+      <p class="lead">站长的外壳裂开。记忆匣里传来妹妹的声音。</p>
+      <p class="story">“他们把整车人的记忆接进了电网。站长守在这里，是为了不让公司删掉我们。姐，帮我把名字念出来。”</p>
+      <div class="grid pair">${['air','corp'].map((id,i)=>`<button class="option decision" data-nav data-action="end:${id}">
+        ${icon(i?'lock':'signal')}<strong>${i?'交还公司':'接通广播'}${icon('go')}</strong>
+        <span>${i?'封存原件，追查委托的发件人。':'公开 47 名乘客的证词，放弃佣金。'}</span></button>`).join('')}</div>`,false)
+  }
+  function damageReport(taken){
+    const entries=Object.entries(taken||{}).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,3)
+    if(!entries.length) return ''
+    const total=entries.reduce((s,[,v])=>s+v,0)||1
+    return `<div class="damage-sources"><h3>主要承伤来源</h3>${entries.map(([key,val])=>{
+      const meta=Battle.attackMeta[key]||{name:key,icon:'target'}
+      return `<div class="dmg-row">${icon(meta.icon)}<span>${meta.name}</span><i style="--p:${Math.round(val/total*100)}%"></i><b>-${val}</b></div>`
+    }).join('')}</div>`
+  }
+  function result(id){
+    const win=!!id
+    const isRift=run.contract==='rift'
+    const bossRetry=!win&&isRift&&run.room==='core'
+    const killMeta=!win&&run.killedBy?Battle.attackMeta[run.killedBy]:null
+    const failTip=killMeta?.tip||(run.room==='core'?'站长冲锋时，向上或向下闪避。它半血时会释放震波，先退到圈外。':'贴近无人机，看准时机释放技能。机械犬扑来时，朝红色预警的侧面闪避。')
+    const causeBanner=killMeta?`<div class="death-cause">${icon(killMeta.icon)}<span>被 <strong>${killMeta.name}</strong> 击倒</span></div>`:''
+    const sources=!win?damageReport(run.attemptTaken||run.taken):''
+    if(bossRetry){
+      run.hp=100
+      run.flasks=run.maxFlasks??Battle.rift.flask.max
+      run.revived=run.bossSnap?.revived??false
+      checkpoint('battle')
+      panel('result',`SIGNAL LOST　/　记忆库 · 第 ${run.deaths} 次倒地`,'信号中断',`
+        ${causeBanner}
+        <p class="story">${failTip}</p>
+        ${sources}
+        ${stats([['累计用时',clock(run.time)],['击破',run.kills],['最高连击',run.combo],['倒地次数',run.deaths]])}
+        ${loadout()}
+        <p class="tip rift-tip">检查点已保留在记忆库门前，生命与修复剂已补满。按 Enter 立即重试，信用点将在通关或放弃时结算。</p>
+        <div class="footer">${btn('retry-boss','从记忆库门口重试','reload','primary')}${btn('giveup-boss','放弃本局','close')}</div>`,false,0)
+      return
+    }
+    let firstRift=false
+    if(win){
+      db.wins++
+      db.fastest=db.fastest?Math.min(run.time,db.fastest):run.time
+      addOnce(db.endings,id)
+      if(isRift){
+        firstRift=!db.riftWins
+        db.riftWins=(db.riftWins||0)+1
+        db.riftFastest=db.riftFastest?Math.min(run.time,db.riftFastest):run.time
+        const d=run.deaths||0
+        db.riftLeastDeaths=db.riftLeastDeaths==null?d:Math.min(d,db.riftLeastDeaths)
+      }
+    }
+    const earnings=camp.reward(run,win)
+    db.save=null
+    persist()
+    const statRows=isRift
+      ? [['战斗用时',clock(run.time)],['击破',run.kills],['最高连击',run.combo],['倒地次数',run.deaths||0]]
+      : [['战斗用时',clock(run.time)],['击破',run.kills],['最高连击',run.combo],['断层回声',run.echoes]]
+    const winNote=firstRift
+      ? '首次通关断层委托！已解锁徽章与酒吧称号「断层行者」。'
+      : `结局收集 ${db.endings.length} / 2　·　${db.wins===1?'首次通关，今后出发时随机继承一枚芯片。':'再次出发时会随机继承一枚芯片。'}`
+    panel('result',win?'MISSION COMPLETE　/　委托完成':`SIGNAL LOST　/　${rooms[run.room]}`,win?endings[id][0]:'信号中断',`
+      ${causeBanner}
+      <p class="story">${win?endings[id][1]:failTip}</p>
+      ${sources}
+      ${stats(statRows)}
+      ${loadout()}
+      <p class="supply-line">${Camp.contracts[run.contract||'story'].name}　·　信用点 +${earnings}${isRift&&win?' (×2.5)':''}　/　余额 ${db.credits}</p>
+      <p class="tip">${win?winNote:'已记录本次行动。再试一次会从七号站台重新开始。'}</p>
+      <div class="footer">${btn('again',win?'再次出发':'重新挑战','reload')}${btn('home','回到酒吧','back')}</div>`,false)
+  }
+  function pause(focus=0){
+    if(!battle||battle.status!=='active') return
+    previous='pause'
+    const goal=run.room==='core'?'击败机械站长，取回记忆匣':'消灭所有守卫，前往记忆库'
+    const side=run.room==='core' ? (run.combo>=12?'支线完成　·　12 连击':'支线未完成　·　12 连击') :
+      Math.max(run.combo,battle.bestCombo)>=12?'支线完成　·　12 连击':'支线　达成 12 连击，获得一次芯片重抽'
+    panel('pause',`PAUSED　/　${rooms[run.room]}`,'行动暂停',`
+      <p class="lead">${goal}</p>
+      <p class="story">${side}</p>
+      ${loadout()}
+      ${run.chips.length?`<div class="equipped">${run.chips.map(id=>`<p><b>${chip(id).name}</b>　${chip(id).desc}</p>`).join('')}</div>`:''}
+      <div class="pause-buttons">${btn('resume','继续行动','play')}${btn('guide','操作指南','pad')}${btn('settings','系统设置','gear')}${btn('home','保存并回到酒吧','folder')}${btn('abandon','放弃本局','close')}</div>
+      <small>自动存档保留至本房间入口，回到酒吧后可从这里继续。</small>`,true,focus)
+  }
+  function back(){
+    if(page==='title')return
+    if(page==='weapon-draft')return camp.board()
+    if(page==='mission')return editing?editing.cancel():weaponPool?weaponDraft(false):camp.board()
+    if(['contracts','arcade','bar'].includes(page))return home()
+    if(page==='practice'||page==='calibrate'){arena=battle=null;return camp.arcade()}
+    if(page==='fortune')return home()
+    if(duo.handles(page))return duo.back()
+    if(page==='battle') pause()
+    else if(page==='pause') show('battle')
+    else if(page==='abandon') pause(4)
+    else if(page==='guide'||page==='settings') previous==='pause'?pause(page==='guide'?1:2):previous==='title'?title():home()
+    else if(page==='archive') previous==='title'?title():home()
+    else if(page==='result') home()
+  }
+  function act(action){
+    const [id,val]=action.split(':')
+    if(id==='mute'||id==='toggle'){
+      const key=val||'muted'
+      db[key]=!db[key];persist();mix()
+      if(id==='toggle') settings(cursor)
+      else toolsUI()
+    }
+    sfx('select')
+    switch(id){
+      case 'full':
+        (document.fullscreenElement?document.exitFullscreen():$('#game').requestFullscreen()).catch(()=>notice('当前浏览器不支持全屏'))
+        break
+      case 'title':title();break
+      case 'enter-camp':home();break
+      case 'start':resume();break
+      case 'camp':camp.handle(val,action.split(':')[2]);break
+      case 'contract':quest(val);break
+      case 'pick-weapon':
+        draft={role:camp.build.role,weapon:val,skill:camp.build.skill}
+        editing=null
+        mission('role',true)
+        break
+      case 'reroll-weapons':
+        if(weaponRerolls>0){
+          weaponRerolls--
+          weaponPool=Loadout.drawWeapons(weaponPool||[])
+          weaponDraft(false)
+        }
+        break
+      case 'retry-practice':practice();break
+      case 'home':home();break
+      case 'back':back();break
+      case 'pause':pause();break
+      case 'resume':show('battle');break
+      case 'archive':archive();break
+      case 'guide':guide();break
+      case 'settings':settings();break
+      case 'tab':case 'role':case 'weapon':case 'skill':case 'shuffle':changeBuild(id,val);break
+      case 'launch':if(editing)editing.accept({...draft});else newRun();break
+      case 'deploy':enter('gate');break
+      case 'duo':duo.hall();break
+      case 'match-menu':duo.back();break
+      case 'team':duo.action(val,action.split(':')[2]);break
+      case 'room':enter(val);break
+      case 'roll':run.roll--;deal(run.offers);break
+      case 'chip':
+        install(val)
+        if(--run.rewards) deal()
+        else if(run.room==='gate') route()
+        else enter('core')
+        break
+      case 'end':result(val);break
+      case 'retry-boss':
+        run.hp=100
+        run.flasks=run.maxFlasks??Battle.rift.flask.max
+        run.revived=run.bossSnap?.revived??false
+        run.killedBy=null
+        run.attemptTaken=null
+        enter('core')
+        break
+      case 'giveup-boss':{
+        const earnings=camp.reward(run,false)
+        db.save=null
+        persist()
+        home()
+        notice(`断层委托已结束　·　信用点 +${earnings}`)
+        break
+      }
+      case 'again':weaponPool=null;weaponRerolls=0;quest(run.contract||'story');break
+      case 'abandon':
+        panel('abandon','ABORT　/　07','放弃本局？',`<p class="story">本局的房间进度与装备将丢失，行动档案保留。</p><div class="footer">${btn('back','继续本局','back')}${btn('drop','确认放弃','close')}</div>`)
+        break
+      case 'drop':db.save=null;persist();home();break
+    }
+  }
+
+
+  document.addEventListener('click',e=>{
+    const el=e.target.closest('[data-action]')
+    if(el&&!el.disabled) act(el.dataset.action)
+  })
+  function highlight(e){
+    const node=e.target.closest('[data-nav]')
+    if(node&&choices.includes(node)) choose(choices.indexOf(node))
+  }
+  screen.addEventListener('pointermove',highlight)
+  screen.addEventListener('focusin',highlight)
+  screen.addEventListener('input',e=>{
+    if(!e.target.dataset.range)return
+    const n=+e.target.value
+    db[e.target.dataset.range]=n
+    e.target.nextElementSibling.value=n+'%'
+    persist();mix()
+  })
+  function pauseOnBlur(){
+    resetInput()
+    if(page==='battle') pause()
+    if(page==='coop')duo.blur()
+  }
+  window.addEventListener('blur',pauseOnBlur)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseOnBlur();mix()})
+  const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
+    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',Space:'dash',KeyK:'dash',KeyL:'skill',KeyU:'heavy',KeyI:'jump',KeyQ:'flask'}
+  window.addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing) return
+    gesture()
+    const k=e.code
+    if(e.target.matches('input:not([type=range])')&&k!=='Escape'){
+      if(k==='Enter')e.target.closest('section')?.querySelector('.primary')?.click()
+      return
+    }
+    if(page==='home'){
+      if(k==='Tab')return
+      if((k==='Enter'||k==='Space')&&e.target.closest('button:focus-visible'))return
+      e.preventDefault()
+      if(e.repeat)return
+      if(['up','down','left','right'].includes(keys[k]))held.add(k)
+      else if(k==='KeyE'||k==='Space')camp.openStation(camp.near)
+      else if(k==='Enter'||k==='NumpadEnter')act('start')
+      else if(k==='Escape')act('settings')
+      else if(/^Digit[1-5]$/.test(k))camp.openStation(Number(k.slice(-1))-1)
+      return
+    }
+    if(page==='practice'&&k==='KeyR'){if(!e.repeat)practice();e.preventDefault();return}
+    if(page==='coop'&&duo.local&&duo.localKey(e))return
+    if(k==='Escape'||(k==='KeyP'&&['battle','pause'].includes(page))){
+      if(!e.repeat) back()
+      e.preventDefault();return
+    }
+    if(page==='battle'||page==='coop'||page==='practice'){
+      if(page==='coop'&&duo.local)return
+      if(!keys[k])return
+      e.preventDefault()
+      if(!e.repeat){
+        held.add(k)
+        taps.add(keys[k])
+      }
+      return
+    }
+    if(!choices.length) return
+    const current=choices[cursor]
+    if(current.type==='range'&&['ArrowLeft','ArrowRight'].includes(k)){
+      e.preventDefault()
+      current.value=+current.value+(k==='ArrowLeft'?-5:5)
+      current.dispatchEvent(new Event('input',{bubbles:true}))
+    }else if(['up','down','left','right'].includes(keys[k])){
+      e.preventDefault()
+      if(!e.repeat){
+        const dy=page==='mission'&&current.classList.contains('member')&&['up','down'].includes(keys[k])?4:1
+        choose(cursor+(['left','up'].includes(keys[k])?-dy:dy))
+        choices[cursor].focus({preventScroll:true})
+        choices[cursor].scrollIntoView({block:"nearest"})
+      }
+    }else if(k==='Enter'||k==='NumpadEnter'||k==='Space'){
+      e.preventDefault()
+      if(e.repeat)return
+      const focus=document.activeElement
+      if(focus.matches('[data-action]:focus-visible:not([data-nav])')) focus.click()
+      else if(current.type==='range'){choose(cursor+1);choices[cursor].focus()}
+      else current.click()
+    }
+  })
+  window.addEventListener('keyup',e=>{held.delete(e.code);duo.held.delete(e.code)})
+  const stick=$('#stick')
+  function steer(e){
+    if(e.pointerId!==stickID)return
+    const r=stick.getBoundingClientRect()
+    let x=(e.clientX-r.left-r.width/2)/r.width*2, y=(e.clientY-r.top-r.height/2)/r.width*2
+    const length=Math.max(1,Math.hypot(x,y))
+    x/=length;y/=length
+    joyX=Math.abs(x)>.18?x:0
+    joyY=Math.abs(y)>.18?y:0
+    stick.firstElementChild.style.transform=`translate(${x*68}%,${y*68}%)`
+  }
+  stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stickID=e.pointerId;steer(e)}
+  stick.onpointermove=steer
+  stick.onlostpointercapture=e=>{
+    if(e.pointerId!==stickID)return
+    joyX=joyY=0;stickID=null;stick.firstElementChild.style.transform=''
+  }
+  for(const el of document.querySelectorAll('[data-touch]')){
+    const name=el.dataset.touch
+    el.onpointerdown=e=>{
+      el.setPointerCapture(e.pointerId)
+      taps.add(name);held.add(name)
+      el.classList.add('pressed')
+    }
+    el.onlostpointercapture=()=>{held.delete(name);el.classList.remove('pressed')}
+  }
+  function frame(now){
+    requestAnimationFrame(frame)
+    const dt=Math.max(0,Math.min(.06,(now-last)/1000))
+    last=now
+    const down=name=>+[...held].some(k=>(keys[k]||k)===name)
+    if(page==='title'){
+      drawTitleRain(now*.001)
+      return
+    }
+    if(page==='home'){
+      camp.draw(down('right')-down('left'),down('down')-down('up'),dt,now*.001)
+      return
+    }
+    if(page==='calibrate'&&camp.round<3)camp.update(now)
+    if(duo.handles(page)&&page!=='coop')duo.tick(dt)
+    if(!['battle','coop','practice'].includes(page)||dt===0)return
+    if(page==='coop'||battle.status==='active'){
+      const controls={
+        x:down('right')-down('left')+joyX,y:down('down')-down('up')+joyY,
+        attack:!!down('attack')||taps.has('attack'),dash:taps.has('dash'),skill:taps.has('skill'),
+        heavy:!!down('heavy')||taps.has('heavy'),jump:taps.has('jump'),flask:taps.has('flask')
+      }
+      taps.clear()
+      if(page==='coop')return duo.tick(dt,controls)
+      battle.step(dt,controls)
+      if(page==='battle'&&battle.difficulty==='rift'){
+        const fb=$('[data-touch=flask]')
+        if(fb)fb.textContent='修复 '+battle.hero.flasks
+      }
+    }else finished+=dt
+    if(page==='practice')camp.certify(arena.training)
+    arena.render(battle,dt)
+    if(finished>.75)endRoom()
+  }
+  camp=new Camp({show,panel,btn,editor,goHome:home,act,train:practice,db,persist,touch,motion,rooms,notice,getPage:()=>page})
+  duo=new Duo({panel,show,btn,editor,home:()=>previous==='title'?title():home(),notice,sfx,db,persist,rooms,endings,clock,touch,screen,addOnce,getPage:()=>page})
+  const invite=new URLSearchParams(location.search).get('room')
+  if(invite)duo.hall('join',invite)
+  else if(['join','create'].includes(new URLSearchParams(location.search).get('mode')))duo.hall(new URLSearchParams(location.search).get('mode'))
+  else title()
+  if(!local)notice('无法写入存档，进度仅在本次打开期间保留')
+  requestAnimationFrame(frame)
+
+})();

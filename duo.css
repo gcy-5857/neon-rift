@@ -1,0 +1,193 @@
+/* Character selection, drops and the two-seat lobby — matte editorial system. */
+.btn.primary {color:var(--ink);background:var(--ivory);border-color:var(--ivory);border-left:3px solid var(--red)}
+.btn.primary:hover,.btn.primary.active {background:var(--yellow);border-color:var(--yellow);border-left-color:var(--ink);color:var(--ink)}
+.btn:not(.primary):focus-visible {outline:1px solid var(--ivory)}
+.panel.mission {width:min(68rem,100%);padding:1.6rem 2rem 1.85rem;overflow:auto}
+.mission .panel-head {margin-bottom:1.15rem;padding-bottom:.8rem}
+.mission h2 {font-size:1.76rem}
+.locker {display:grid;grid-template-columns:34% 1fr;gap:1.5rem}
+.portrait {display:block;background-image:url(assets/portraits.jpg);background-size:400% 200%;background-repeat:no-repeat;aspect-ratio:1;overflow:hidden;flex:none}
+.operator {position:relative;display:flex;align-items:flex-end;background:#0a0b0f;border:1px solid var(--stroke);border-top:2px solid var(--tone);overflow:hidden;isolation:isolate}
+.operator .portrait {position:absolute;top:0;left:0;width:100%;z-index:-1;mask-image:linear-gradient(#000 42%,transparent 98%);-webkit-mask-image:linear-gradient(#000 42%,transparent 98%)}
+.operator .bio {background:linear-gradient(transparent,#0a0b0ff7 34%);padding:3.2rem 1.2rem 1.3rem;width:100%}
+.call {color:var(--tone);font:700 .78rem/1 var(--mono);letter-spacing:.14em}
+.call span {margin:0 .4em}
+.bio h3 {font-weight:800;font-size:2.35rem;margin:.12em 0 .28em;line-height:1.15;letter-spacing:.04em;color:var(--ivory)}
+.bio p {display:flex;gap:.6rem;color:#c7c2b9;font-size:.82rem;line-height:1.55;margin-top:.45em}
+.bio p b {flex:none;color:var(--tone);min-width:2.35em;font-family:var(--mono)}
+.armory {display:flex;flex-direction:column;gap:.95rem;min-width:0}
+.steps,.tabs {display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem}
+.steps button,.tabs button {padding:.65rem .95rem;border:1px solid var(--stroke);border-bottom:2px solid #2b2e3a;background:#101218;text-align:left;transition:background .14s,border-color .14s}
+.steps button small {display:block;font:600 .72rem/1.4 var(--mono);color:var(--dim);letter-spacing:.08em}
+.steps button strong {display:block;font-size:.96rem;margin-top:.16rem;color:var(--ivory)}
+.steps [aria-pressed=true],.tabs [aria-pressed=true] {color:var(--ivory);border-color:var(--stroke-hi);border-bottom-color:var(--red);background:#181b24}
+.steps [aria-pressed=true] small {color:var(--yellow)}
+.steps button.active,.tabs button.active {background:#1d202b}
+.roster {display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;flex:1}
+.roster.draft-roster {grid-template-columns:repeat(3,1fr);align-content:start}
+.member {color:#c7c2b9;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#101218;border:1px solid var(--stroke);min-width:0;isolation:isolate;transition:border-color .14s}
+.member>i,.member>canvas {width:100%;aspect-ratio:1;display:block;object-fit:contain}
+.member>canvas {image-rendering:pixelated}
+.member .portrait {opacity:.82;filter:saturate(.78)}
+.member:hover .portrait,.member[aria-pressed=true] .portrait,.member.active .portrait {filter:none;opacity:1}
+.member span {width:100%;font-size:.9rem;font-weight:700;line-height:2.3;text-align:center;margin-top:auto}
+.member[aria-pressed=true] {border-color:var(--ivory)}
+.member[aria-pressed=true] span {background:var(--ivory);color:var(--ink)}
+.member.active {outline:1px solid var(--yellow);outline-offset:2px}
+.member .picked {position:absolute;right:0;top:0;color:var(--ivory);background:var(--red);stroke-width:3;padding:.18em;width:1.35rem;height:1.35rem}
+.member i.skill-sign {display:grid;place-items:center;position:relative;color:var(--tone)}
+.skill-sign svg {width:36%;height:auto}
+.skill-sign small {position:absolute;bottom:.32rem;color:var(--dim);font:600 .76rem var(--mono)}
+.locker-foot {display:flex;gap:.85rem;justify-content:space-between}
+.locker-foot .primary {width:56%}
+.locker-foot .shuffle {flex:1}
+
+.grade.common {--grade:#dcd7ce}
+.grade.rare {--grade:#89c2c9}
+.grade.epic {--grade:#c996e8}
+.grade.legend {--grade:#f0c446}
+.loadout .grade,.loadout .grade>.icon,.drops .grade,.implant.grade .index,.implant.grade i,.implant.grade strong,.catalog .grade.known .icon,.catalog .grade.known span,.reveal {color:var(--grade)}
+.implant.grade {border-top:2px solid var(--grade);background:#101218}
+.implant.grade.active,.implant.grade:hover {border-color:var(--grade);box-shadow:inset 0 -2px var(--grade);background:#171a23}
+.implant.grade i {height:4.6rem}
+.implant-desc {color:#cbc6bd;font-size:.88rem;line-height:1.5;min-height:3em}
+.implant small {font-size:.73rem}
+.implant .bond {display:flex;gap:.4em;color:var(--yellow)}
+.links {color:#cfc9bf;font-size:.85rem;line-height:1.6}
+.links div {display:flex;gap:.55em;align-items:center;margin-top:.5rem}
+.links b,.links .icon {color:var(--yellow);flex:none}
+.set-catalog {display:grid;grid-template-columns:1fr 1fr;gap:.85rem}
+.set-catalog article {padding:.8rem;background:#101218;border:1px solid var(--stroke);font-size:.84rem}
+.set-catalog small {display:block;margin-top:.3rem}
+.set-catalog b {color:var(--ivory)}
+.reveal {display:flex;align-items:center;justify-content:space-between;gap:1em;border-bottom:1px solid var(--stroke);padding:1.3rem 0 .85rem;flex-wrap:wrap;animation:rise .3s ease-out}
+.reveal span,.drops .grade,.tabs button,.invite button,.mini-rank,.mini-rank b,.invite {display:flex;align-items:center;gap:.6em}
+.reveal span {font-size:1.62rem;letter-spacing:.08em;font-weight:800}
+.reveal b {font-size:.88rem;color:var(--dim)}
+.drops {display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1rem;animation:rise .32s .08s backwards}
+.drops article {background:#101218;border:1px solid var(--stroke);flex:1;min-width:11rem;padding:.9rem}
+.drops .grade {font-weight:700;margin-bottom:.5em}
+
+.hall,.lobby,.match-menu,.match-result {width:min(48rem,100%)}
+.tabs button {font-size:.95rem;justify-content:center;font-weight:650}
+.team-banner {background:linear-gradient(90deg,#0c0d12f5,#0c0d129a),url(assets/gate.jpg) center 21%/cover;padding:1rem 1.25rem;border:1px solid var(--stroke);border-left:2px solid var(--red);margin:1.2rem 0}
+.team-banner h3 {color:var(--ivory);margin-bottom:.4rem}
+.team-banner p,.hall .story {font-size:.9rem;line-height:1.75}
+.team-keys {display:flex;gap:.75rem;flex-wrap:wrap;margin:1.1rem 0}
+.team-keys b {flex:auto;text-align:center;background:#101218;border:1px solid var(--stroke);padding:.85rem;color:var(--yellow);font-size:.95rem;font-family:var(--mono)}
+.team-keys b+b {color:var(--cyan)}
+.entry {display:flex;gap:.9rem;margin-top:1.2rem}
+.entry label {display:grid;gap:.45rem;font-size:.86rem;color:var(--dim);flex:1;min-width:0}
+.entry input,.invite input {background:#090a0e;border:1px solid var(--stroke-hi);color:var(--ivory);border-radius:0;font:inherit;padding:.82rem .95rem;min-width:0;width:100%;user-select:text;-webkit-user-select:text}
+.entry input:focus,.invite input:focus {outline:1px solid var(--ivory)}
+#pass {letter-spacing:.16em;text-transform:uppercase;font-family:var(--mono)}
+.squad {display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.invite {gap:.7rem;margin-bottom:1.2rem;font-size:.84rem;color:var(--dim)}
+.invite input {flex:1;padding:.7rem}
+.invite button {padding:.65rem .85rem;color:var(--ivory);border:1px solid var(--stroke)}
+.invite button:hover {background:var(--ivory);color:var(--ink)}
+.squad-card,.empty-seat {min-height:12.5rem;border:1px solid var(--stroke);background:#101218;display:flex;gap:1.1rem;padding:.95rem;align-items:center}
+.squad-card .portrait {width:36%;border-left:2px solid var(--tone)}
+.squad-card>div {min-width:0}
+.squad-card small,.squad-card b {color:var(--tone);font-size:.78rem}
+.squad-card h3 {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:.38rem 0;font-size:1.02rem}
+.squad-card p {margin-top:.38rem;color:#bab5ac;font-size:.78rem}
+.squad-card .btn {margin-top:.9em;font-size:.76rem;padding:.45rem .8rem;min-height:2.1rem}
+.empty-seat {flex-direction:column;justify-content:center;border-style:dashed;background:transparent}
+.empty-seat .icon {font-size:1.5rem;color:var(--dim)}
+.score-board {margin:1.15rem 0;display:grid;gap:.6rem}
+.score-line {display:flex;align-items:center;gap:.95rem;background:#101218;border:1px solid var(--stroke);padding:.85rem;border-left:2px solid var(--cyan)}
+.score-line:first-child {border-left-color:var(--yellow)}
+.score-line .portrait {width:3.2rem}
+.score-line small {display:block;margin-top:.28rem}
+.score-line>div:last-child {margin-left:auto;text-align:right;flex:none}
+.score-line strong {color:var(--ivory);font:700 1.25rem var(--mono)}
+.mini-rank {background:#101218;border:1px solid var(--stroke);color:var(--yellow);padding:.7rem .95rem;margin-bottom:1rem;flex-wrap:wrap;font-size:.88rem}
+.mini-rank time {font:700 .95rem var(--mono);margin-left:auto}
+.mini-rank span {color:#cfc9bf;font-weight:600;margin-left:.7rem}
+.mini-rank .bounty {color:var(--cyan)}
+.match-choices .mini {display:block;text-align:left}
+.match-choices h2 {font-size:1.72rem}
+
+@media(max-height:720px) and (orientation:landscape){
+  .mission .panel-head {margin-bottom:.75rem}
+  .panel.mission {padding:1.2rem 1.6rem;width:min(68rem,153vh)}
+  .armory {gap:.8rem}
+  .operator .bio {padding:1.5rem 1rem 1rem}
+  .member>i,.member>canvas {aspect-ratio:1.12}
+  .member>.portrait {aspect-ratio:1}
+  .bio h3 {font-size:2rem}
+}
+@media(max-height:550px) and (orientation:landscape){
+  .panel.mission {padding:.95rem;width:min(68rem,166vh)}
+  .mission .panel-head .eyebrow {display:none}
+  .mission h2 {font-size:1.3rem}
+  .mission .close {width:2rem;height:2rem}
+  .locker {gap:.95rem}
+  .bio p {font-size:.77rem;line-height:1.32}
+  .bio h3 {font-size:1.5rem}
+  .member>i,.member>canvas,.member>.portrait {width:100%;aspect-ratio:1.38}
+  .member>.portrait {background-size:400% auto}
+  .member span {font-size:.82rem;line-height:1.7}
+  .steps button {padding:.25rem .65rem}
+  .armory {gap:.5rem}
+  .roster {gap:.45rem}
+  .skill-sign small {bottom:.08rem}
+  .locker-foot .btn {min-height:2.4rem}
+  .squad-card,.empty-seat {min-height:9.5rem}
+  .implant.grade i {height:3.4rem;font-size:1.5rem}
+  .implant-desc {font-size:.82rem}
+  .mini-rank {margin-bottom:.6rem}
+  .reveal {padding-block:.85rem}
+  .team-banner,.team-keys {margin-block:.65rem}
+}
+@media (orientation:portrait){
+  .locker {grid-template-columns:1fr;gap:.9rem}
+  .operator {display:grid;grid-template-columns:32% 1fr;align-items:stretch}
+  .operator .portrait {position:static;align-self:center;mask-image:none;-webkit-mask-image:none}
+  .operator .bio {padding:.75rem;background:none}
+  .bio h3 {font-size:1.55rem;display:inline;padding-left:.35rem}
+  .call {display:inline;font-size:.8rem}
+  .bio p {font-size:.76rem;margin-top:.32em;line-height:1.45}
+  .mission .panel-head {margin-bottom:.8rem}
+  .panel.mission {padding:1.2rem}
+  .mission h2 {font-size:1.44rem}
+  .roster {gap:.45rem}
+  .member span {font-size:.78rem;line-height:2.2}
+  .armory {gap:.9rem}
+  .steps button {padding:.42rem .6rem}
+  .steps button strong {font-size:.9rem}
+  .tabs button {padding:.48rem .3rem;gap:.35rem;font-size:.84rem}
+  .tabs .icon {display:none}
+}
+@media(max-width:680px) and (orientation:portrait){
+  .squad,.set-catalog {grid-template-columns:1fr}
+  .squad-card,.empty-seat {min-height:9rem}
+  .squad-card .portrait {width:30%}
+  .skill-sign small {font-size:.7rem}
+  .operator .bio {padding:.55rem}
+  .operator {grid-template-columns:25% 1fr}
+  .operator .portrait {align-self:start}
+  .roster {gap:.36rem}
+  .steps button {padding:.38rem .25rem}
+  .entry {gap:.55rem}
+  .mission .panel-head h2 {font-size:1.38rem}
+  .mission .locker-foot {gap:.45rem}
+  .mission .btn {font-size:.9rem;gap:.45em}
+  .member span {font-size:.73rem}
+  .implant.grade i {height:3.4rem;font-size:1.5rem}
+  .implant.grade {grid-template-columns:21% 1fr;gap:.3rem .65rem}
+  .implant-desc {min-height:auto}
+  .implant small {grid-column:2}
+  .drops article {padding:.7rem}
+  .reveal {gap:.55rem;padding-block:.85rem}
+  .mini-rank {font-size:.78rem}
+  .score-line {gap:.5rem;padding:.65rem}
+  .score-line .portrait {width:2.5rem}
+  .score-line>div b {word-break:break-all}
+  .score-line small,.score-line b {font-size:.76rem}
+  .score-line strong {font-size:.92rem}
+  .squad-card p {font-size:.86rem}
+  .team-keys b {font-size:.82rem;padding:.75rem}
+  .tabs button {min-height:2.85rem}
+}
