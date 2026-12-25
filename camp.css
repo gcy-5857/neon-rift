@@ -259,6 +259,53 @@ body[data-page=home] #cover { display:none }
 #touch button[data-touch=heavy] {right:calc(max(4vw,env(safe-area-inset-right)) + var(--stick) * .99);bottom:calc(4.5% + var(--stick)*.96);width:calc(var(--stick) * .84);height:calc(var(--stick) * .84);color:var(--yellow);border-color:var(--yellow)}
 #touch button[data-touch=jump] {right:calc(max(4vw,env(safe-area-inset-right)) + var(--stick) * 2.1);width:calc(var(--stick) * .83);height:calc(var(--stick) * .83)}
 #touch button[data-touch=flask] {right:calc(max(4vw,env(safe-area-inset-right)) + var(--stick) * 2.02);bottom:calc(4.5% + var(--stick) * .96);width:calc(var(--stick) * .78);height:calc(var(--stick) * .78);color:#64ffc0;border-color:#64ffc0}
+#touch button[data-touch=use] {left:calc(max(5vw,env(safe-area-inset-left)) + var(--stick) * 1.55);bottom:calc(6% + var(--stick) * .25);width:calc(var(--stick) * .88);height:calc(var(--stick) * .88);color:var(--yellow);border-color:var(--yellow);background:rgba(12,13,18,.88)}
+
+/* HUD Interactive Minimap (solo exploration) */
+#minimap {
+  position:absolute; z-index:3;
+  top:calc((100vh - min(100vh,56.25vw)) / 2 + min(19.5vh,11vw));
+  right:calc((100vw - min(100vw,177.78vh)) / 2 + min(4.2vh,2.35vw));
+  background:rgba(8,9,13,.88); border:1px solid var(--stroke-hi);
+  border-top:2px solid var(--red); padding:.45rem .55rem .5rem;
+  min-width:10.5rem; pointer-events:auto; transition:all .16s
+}
+#minimap.expanded {
+  top:50%; right:auto; left:50%; transform:translate(-50%,-50%);
+  min-width:min(34rem,90vw); padding:1.15rem 1.35rem; z-index:5;
+  box-shadow:0 24px 64px rgba(0,0,0,.85); background:#0b0c11f7
+}
+.mm-head { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin-bottom:.4rem }
+.mm-head small { font:700 .66rem/1 var(--mono); letter-spacing:.12em; color:var(--dim) }
+.mm-head button { font:600 .66rem/1 var(--mono); color:var(--ivory); padding:.2rem .42rem; border:1px solid var(--stroke); background:#141720 }
+.mm-head button:hover { background:var(--ivory); color:var(--ink) }
+.mm-canvas { position:relative; margin:0 auto }
+.mm-link { position:absolute; background:rgba(242,237,228,.28); pointer-events:none }
+.mm-node {
+  position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  border:1px solid rgba(242,237,228,.28); background:#141720; color:var(--ivory);
+  font:700 .6rem/1 var(--mono); transition:border-color .14s, background .14s, transform .14s
+}
+.mm-node:disabled { opacity:1; cursor:default }
+.mm-node.unvisited { background:rgba(12,14,20,.72); border-style:dashed; color:#b8b3aa }
+.mm-node.unvisited:disabled { opacity:.86; color:#b8b3aa }
+.mm-node.cleared { background:#181c26; border-color:rgba(242,237,228,.48) }
+.mm-node.current { background:var(--ivory); color:var(--ink); border-color:var(--ivory); box-shadow:0 0 0 2px var(--red) }
+.mm-node.current:disabled { opacity:1; color:var(--ink) }
+.mm-node.travelable:hover { border-color:var(--yellow); transform:scale(1.08) }
+.mm-node i { display:block; width:5px; height:5px; margin-top:2px }
+.mm-node.current i { background:var(--red) }
+#minimap.expanded .mm-node { font-size:.76rem; gap:.18rem }
+#minimap.expanded .mm-node span { font-family:var(--ui); font-weight:700; font-size:.72rem }
+.mm-foot { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin-top:.4rem; font-size:.66rem; color:var(--dim) }
+body.touch .mm-key { display:none }
+.mm-legend { display:flex; gap:.55rem; flex-wrap:wrap; margin-top:.65rem; padding-top:.55rem; border-top:1px solid var(--stroke); font-size:.74rem; color:var(--dim) }
+.mm-legend span { display:inline-flex; align-items:center; gap:.3rem }
+.mm-legend i { width:7px; height:7px; display:inline-block }
+@media (orientation:portrait) {
+  #minimap:not(.expanded) { top:5vh; left:5vw; right:auto; min-width:9rem; padding:.35rem .45rem }
+  #world::before { top:26.5%; font-size:.78rem }
+}
 #touch button[data-touch].pressed {background:var(--ivory);color:var(--ink)}
 #touch button[data-touch=heavy].pressed {animation:fillUp .8s 1 linear forwards}
 @keyframes fillUp {to{box-shadow:0 0 .72em #f0c446,0 0 0 .22em #f2ede4}}
@@ -359,6 +406,7 @@ body[data-page=home] #cover { display:none }
   .weapon-card .w-desc { font-size:.75rem; line-height:1.35; min-height:unset }
   .w-specs { padding-top:.4rem }
   .weapon-draft .footer { margin-top:.65rem; padding-top:.55rem }
+  #minimap:not(.expanded) { transform:scale(.82); transform-origin:top right }
 }
 
 /* Responsive: medium square-ish screens */

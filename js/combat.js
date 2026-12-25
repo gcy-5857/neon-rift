@@ -7,8 +7,8 @@
     const len = Math.hypot(dx, dy) || 1
     return [dx / len, dy / len]
   }
-  const limit = a => {
-    a.x = clamp(a.x, 62, 1218)
+  const limit = (a, w = 1280) => {
+    a.x = clamp(a.x, 62, w - 62)
     a.y = clamp(a.y, 422, 640)
   }
   const rect = (x, y, rx, ry) => ({kind:'rect', x, y, rx, ry, progress:0})
@@ -213,11 +213,23 @@
     static roleSkills = roleSkills
 
     constructor(options={}) {
-      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal'} = options
+      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal',width=1280,customWave=null,elite=false,explore=false,spawnX=null,spawnY=null,spawnDir=null} = options
       this.room = Object.hasOwn(rooms,room) ? room : 'gate'
       this.difficulty = difficulty==='rift' ? 'rift' : 'normal'
       this.rift = this.difficulty==='rift'
+      this.width = Math.max(1280, width || 1280)
+      this.explore = !!explore
+      this.elite = !!elite
+      this.customWave = Array.isArray(customWave) ? customWave : null
+      this.roomCleared = false
       this.players = (players?.length ? players : [options]).map((cfg,i)=>makePlayer(cfg,i,players?.length>1,this.rift))
+      if (spawnX != null) {
+        for (const p of this.players) {
+          p.hero.x = clamp(spawnX, 62, this.width - 62)
+          if (spawnY != null) p.hero.y = clamp(spawnY, 422, 640)
+          if (spawnDir != null) p.hero.dir = spawnDir
+        }
+      }
       this.seed = seed >>> 0
       this.onEvent = onEvent
       this.status = this.players.some(p=>p.hero.hp>0) ? 'active' : 'lost'
@@ -228,7 +240,7 @@
       this.fields = []
       this.enemies = []
       this.wave = 0
-      this.waves = rooms[this.room].length
+      this.waves = this.customWave ? 1 : rooms[this.room].length
       this.spawn()
     }
 
@@ -264,23 +276,35 @@
       }
       const living = this.players.filter(p=>p.hero.hp>0)
       const center = living.reduce((sum,p)=>sum+p.hero.x,0) / (living.length || 1)
-      const side = center<640 ? 1 : -1
-      const front = 640 - side*58
+      const half = this.width * .5
+      const side = center < half ? 1 : -1
       const lanes = [462,542,610,503]
       const offset = Math.floor(this.random()*3)
-      let wave = rooms[this.room][this.wave++]
-      if (this.rift && this.room!=='core' && wave.length<RIFT.waveMax) {
+      let wave = this.customWave ? (this.wave++ === 0 ? this.customWave.slice() : []) : rooms[this.room][this.wave++]
+      if (this.rift && this.room!=='core' && wave.length>0 && wave.length<RIFT.waveMax) {
         wave = [...wave, ...Array(Math.min(RIFT.waveExtra, RIFT.waveMax - wave.length)).fill('?')]
       }
+      if (!wave.length) {
+        this.enemies = []
+        this.roomCleared = true
+        this.waveStart = false
+        return
+      }
+      const span = this.width > 1280 ? Math.min(340, (this.width - 700) / Math.max(1, wave.length)) : 141
+      const front = this.width > 1280
+        ? clamp(center + side * 460, 220, this.width - 220)
+        : half - side * 58
       this.enemies = wave.map((id,i)=>{
         const kind = id==='?' ? (this.random()<.5?'hound':'guard') : id
-        const x = front + side*(i*141+this.random()*68)
+        const x = front + side*(i*span+this.random()*68)
         const y = lanes[(i+offset)%4]+this.random()*36-18
-        const a = kind==='boss'?actor(kind,985,527,this.rift):actor(kind,x,y,this.rift)
+        const bossX = this.width > 1280 ? Math.round(this.width * .74) : 985
+        const a = kind==='boss'?actor(kind,bossX,527,this.rift):actor(kind,x,y,this.rift)
         if (Math.abs(center-a.x)<280) a.x+=320*side
-        limit(a)
-        a.hp = a.maxHp = Math.round(a.hp*(1 + .78*(this.players.length-1)))
-        a.dir = -side
+        limit(a,this.width)
+        const eliteScale = this.elite && kind!=='boss' ? 1.25 : 1
+        a.hp = a.maxHp = Math.round(a.hp*(1 + .78*(this.players.length-1))*eliteScale)
+        a.dir = Math.sign(center - a.x) || -side
         a.cooldown = .55+.23*i
         return a
       })
@@ -344,7 +368,14 @@
       if (heroes.every(h=>h.hp<=0)) this.end('lost')
       else if (!this.enemies.length) {
         this.projectiles.length=0
-        if (this.wave>=this.waves) this.end('won')
+        if (this.wave>=this.waves) {
+          if (this.explore && this.room!=='core') {
+            if (!this.roomCleared) {
+              this.roomCleared=true
+              this.emit('room_clear',this.hero)
+            }
+          } else this.end('won')
+        }
         else if (this.breakTime<=0) this.breakTime=.92
         else if ((this.breakTime-=t)<=0) this.spawn()
       }
@@ -364,7 +395,7 @@
       if (a.vuln>0) a.vuln = Math.max(0, a.vuln - t)
       a.x += a.recoil*t
       a.recoil *= Math.exp(-13*t)
-      limit(a)
+      limit(a,this.width)
     }
 
 
@@ -455,7 +486,7 @@
             if (a.kind!=='boss' && !a.dummy) {
               a.x=h.x+h.dir*70
               a.y=h.y
-              limit(a)
+              limit(a,this.width)
               a.action=null
               a.attack=a.windup=0
             }
@@ -503,7 +534,7 @@
         const part=Math.min(t,act.duration-act.elapsed)/act.duration
         h.x+=act.dx*174*h.dashDist*part
         h.y+=act.dy*130*h.dashDist*part
-        limit(h)
+        limit(h,this.width)
         if (p.chips.has('shock')) for (const a of this.enemies) {
           if (act.grazed.has(a)||Math.abs(a.x-h.x)>65||Math.abs(a.y-h.y)>45) continue
           act.grazed.add(a)
@@ -524,7 +555,7 @@
           h.x+=act.lunge*stride
           h.y+=(act.align||0)*stride
         }
-        limit(h)
+        limit(h,this.width)
       }
       if (!act) return
       act.elapsed+=t
@@ -803,7 +834,7 @@
           if (target) h.dir=Math.sign(target.x-pos.x)||h.dir
           const dist=300*radius
           const start={x:pos.x,y:pos.y}
-          const endX=clamp(pos.x+h.dir*dist,62,1218)
+          const endX=clamp(pos.x+h.dir*dist,62,this.width-62)
           if (scale>=1 && h.action) { h.action.lunge=endX-h.x; h.action.travel=.14 }
           const end={x:endX,y:pos.y}
           this.beam(p,start,end,'iaido')
@@ -866,7 +897,7 @@
           this.projectiles.length=0
           const dist=280*radius
           const start={x:pos.x,y:pos.y}
-          const endX=clamp(pos.x+h.dir*dist,62,1218)
+          const endX=clamp(pos.x+h.dir*dist,62,this.width-62)
           if (scale>=1 && h.action) { h.action.lunge=endX-h.x; h.action.travel=.22 }
           this.beam(p,start,{x:endX,y:pos.y},'ram')
           this.ring(p,ellipse(endX,pos.y,130*radius,74*radius),'ram')
@@ -909,7 +940,7 @@
           const angles=[-.36,-.18,0,.18,.36]
           const hitSet=new Set()
           for (const ang of angles) {
-            const ex=clamp(pos.x+Math.cos(ang)*h.dir*420*radius,62,1218)
+            const ex=clamp(pos.x+Math.cos(ang)*h.dir*420*radius,62,this.width-62)
             const ey=clamp(pos.y+Math.sin(ang)*240*radius,422,640)
             this.beam(p,pos,{x:ex,y:ey},'phantom')
             for (const a of this.enemies) {
@@ -942,7 +973,7 @@
           this.ring(p,ellipse(pos.x,pos.y,90,48),'minefield')
           const offsets=[[135,0],[225,-58],[225,58]]
           for (const [ox,oy] of offsets) {
-            const mx=clamp(pos.x+h.dir*ox,80,1200), my=clamp(pos.y+oy,430,630)
+            const mx=clamp(pos.x+h.dir*ox,80,this.width-80), my=clamp(pos.y+oy,430,630)
             this.beam(p,pos,{x:mx,y:my},'minefield')
             this.fields.push({
               type:'mine',playerId:p.id,x:mx,y:my,rx:82*radius,ry:48*radius,
@@ -979,7 +1010,7 @@
           let luckyCount=0
           const beforeLuck=p.luckyProcs||0
           for (const ang of angles) {
-            const ex=clamp(pos.x+Math.cos(ang)*h.dir*520*radius,62,1218)
+            const ex=clamp(pos.x+Math.cos(ang)*h.dir*520*radius,62,this.width-62)
             const ey=clamp(pos.y+Math.sin(ang)*260*radius,422,640)
             this.beam(p,pos,{x:ex,y:ey},'royal')
             for (const a of this.enemies) {
@@ -1091,7 +1122,7 @@
           break
         }
         case 'snipe_shot': {
-          const end={x:clamp(d.x+d.dir*1220,62,1218),y:d.y}
+          const end={x:clamp(d.x+d.dir*1220,62,this.width-62),y:d.y}
           this.beam(p,d,end,'snipe')
           for (const a of this.enemies) {
             const dx=(a.x-d.x)*d.dir
@@ -1327,7 +1358,7 @@
       a.moving = true
       a.x += pace * t * dx/distance
       a.y += pace * t * dy/distance * .73
-      limit(a)
+      limit(a,this.width)
     }
 
     stationMaster(a,t,x,y,h) {
@@ -1339,11 +1370,11 @@
       const pattern = a.pattern++ % 4
       if (pattern === 2) {
         const marks = [ellipse(h.x,h.y,93,60)]
-        const side = h.x<640 ? 1 : -1
+        const side = h.x < this.width*.5 ? 1 : -1
         for (const i of [-1,1]) marks.push(ellipse(h.x+i*235,h.y+i*50,92,64))
         if (hot) marks.push(ellipse(h.x+side*440,h.y,92,76))
         if (hot && this.rift && marks.length<RIFT.bossMines2) {
-          marks.push(ellipse(clamp(h.x+side*220,120,1160),clamp(h.y-side*75,435,625),90,62))
+          marks.push(ellipse(clamp(h.x+side*220,120,this.width-120),clamp(h.y-side*75,435,625),90,62))
         }
         this.warn(a,'mines',hot ? .78 : .98,marks,this.rift ? RIFT.damage.bossMines : 15,h)
       } else if (hot && pattern === 0) {
@@ -1362,7 +1393,7 @@
     }
 
     rush(a,h,distance,width,time,damage) {
-      const endX = clamp(a.x+a.dir*distance,62,1218)
+      const endX = clamp(a.x+a.dir*distance,62,this.width-62)
       const mid = (endX+a.x)*.5
       this.warn(a,'rush',time,[rect(mid,a.y,Math.abs(endX-a.x)*.5+32,width)],damage,h)
       a.action.endX = endX
@@ -1403,7 +1434,7 @@
         shot.y+=shot.vy*t
         const victim=this.players.find(p=>p.hero.hp>0 && p.hero.z<62 && Math.abs(shot.x-p.hero.x)<28 && Math.abs(shot.y-p.hero.y)<25)
         if (victim) this.wound(victim,shot.amount,Math.sign(shot.vx),shot.source)
-        else if (shot.x>-18 && shot.x<1298 && shot.y>370 && shot.y<697) continue
+        else if (shot.x>-18 && shot.x<this.width+18 && shot.y>370 && shot.y<697) continue
         this.projectiles.splice(i,1)
       }
     }

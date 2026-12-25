@@ -31,7 +31,10 @@
   let run=db.save, page='', previous='home', battle, arena, cursor=0, choices=[], finished=0
   let duo, camp, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
   let weaponPool=null, weaponRerolls=0
+  let mapExpanded=false, entryGrace=0, doorHold=0, clearDelay=0, battleSync=null
   const maxHp = b => Battle.maxHpFor(b?.role)
+  const currentNode = () => run?.map?.rooms?.[run.map.current] || null
+  const roomLabel = r => r?.map?.rooms?.[r.map.current]?.name || rooms[r?.room] || '七号站台'
   if(run){
     run.role??='ronin'
     const role=find('role',run.role)
@@ -123,7 +126,16 @@
     $('#touch').hidden=page!=='practice'&&page!=='battle'&&(page!=='coop'||duo.local)
     const flaskBtn=$('[data-touch=flask]')
     if(flaskBtn)flaskBtn.hidden=!(page==='battle'&&run?.contract==='rift')
+    const useBtn=$('[data-touch=use]')
+    if(useBtn)useBtn.hidden=true
     if(page==='battle'||page==='coop'||page==='practice')$('[data-touch=skill]').textContent='技能'
+    const mm=$('#minimap')
+    const showMap=page==='battle'&&!!run?.map
+    if(mm){
+      mm.hidden=!showMap
+      if(!showMap){mapExpanded=false;mm.classList.remove('expanded')}
+      else renderMinimap()
+    }
     screen.innerHTML=markup
     choices=[...screen.querySelectorAll('[data-nav]:not(:disabled)')]
     cursor=0
@@ -137,7 +149,7 @@
     run=db.save
     const saved=db.save
     const items=saved?[
-      ['start','继续行动','自动存档 · '+rooms[saved.room],true],
+      ['start','继续行动','自动存档 · '+roomLabel(saved),true],
       ['enter-camp','进入余烬酒吧','武器工坊 · 调酒台 · 训练街机',false],
       ['duo','双人行动','同屏双人 / 局域网联机',false],
       ['archive','行动档案',`通关 ${db.wins} · 信用点 ${db.credits}`,false],
@@ -279,7 +291,9 @@
     db.runs++
     weaponPool=null; weaponRerolls=0
     const difficulty=contract==='rift'?'rift':'normal'
-    run=Loot.start({...draft,contract,difficulty,room:'gate',kills:0,echoes:0,time:0,combo:0,route:'',seed:Math.floor(Math.random()*4294967296)})
+    const seed=Math.floor(Math.random()*4294967296)
+    const map=StationMap.generate(seed,difficulty)
+    run=Loot.start({...draft,contract,difficulty,room:map.rooms[map.current].bg,map,kills:0,echoes:0,time:0,combo:0,route:'',seed})
     camp.supply(run,contract)
     if(db.wins)install(sample(chips.filter(c=>['common','rare'].includes(c.tier)&&!run.chips.includes(c.id))).id)
     run.chips.forEach(id=>addOnce(db.seen,id))
@@ -302,7 +316,7 @@
       <p class="supply-line">生命 ${run.hp} / ${maxHp(run)}${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　重击「${Battle.moves[run.weapon].name}」</p>
       <div class="footer"><small>${r.alias}　/　${weapon(run.weapon).name}　/　${find('skill',run.skill).name}<br>${db.wins?'含首次通关奖励　·　额外芯片 ×1':'进入记忆库前打出 12 连击，可额外重抽一次'}</small>
       ${btn('deploy','进入七号站台','go','primary')}</div>
-      <p class="mini">${touch?'摇杆移动　·　右侧按键攻击、闪避、技能'+(isRift?'和修复':''):'WASD 移动　　J 连击　　K 闪避　　L 技能　　U 重击　　I 跳跃'+(isRift?'　　Q 修复剂':'')}</p>`)
+      <p class="mini">${touch?'摇杆移动　·　右侧按键攻击、闪避、技能'+(isRift?'和修复':'')+'　·　右上小地图可传送':'WASD 移动　J 连击　K 闪避　L 技能　U 重击　I 跳跃'+(isRift?'　Q 修复剂':'')+'　E 交互　M 小地图'}</p>`)
   }
   function stats(rows){
     return `<div class="stats">${rows.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>`
@@ -344,6 +358,8 @@
         ['K → J','追击','按 K 或空格闪避，闪避中或结束后 0.32 秒内接普攻突袭。'],
         ['L','技能','释放你选的主动技能。冷却结束后可以再次使用。'],
         ['Q','修复剂','断层模式专用。消耗 1 瓶恢复 45 生命，饮用 0.9 秒内无法移动且受击中断。'],
+        ['E','交互','走近补给箱、维修舱或上下通道门时按 E 使用；左右发光通道走进自动切换。'],
+        ['M','小地图','展开或收起站区探索图，清空当前房间后点击已探索房间快速传送。'],
         ['Esc','菜单','单人和同屏暂停，联机查看比分。训练场按 R 重置，Esc 退出。']
       ].map(([k,title,desc])=>`<div><kbd>${k}</kbd><b>${title}</b><span>${desc}</span></div>`).join('')}</div>
       <p class="tip"><b class="cyan">断层回声</b>　身处红色预警区时，等边框变黄再闪避。留在原地的残影会发动一次范围反击。</p>
@@ -373,12 +389,175 @@
     addOnce(run.chips,id)
     addOnce(db.seen,id)
   }
-  function loadRoom(){
-    arena=new Arena($('#field'),run,db,sfx,touch)
-    battle=new Battle({...run,onEvent:e=>arena.event(e)})
+  function syncBattleToRun(){
+    if(!battle||!run||!battleSync) return
+    const dt=Math.max(0,battle.time-battleSync.time)
+    const dk=Math.max(0,battle.kills-battleSync.kills)
+    const de=Math.max(0,battle.echoes-battleSync.echoes)
+    run.time+=dt; battleSync.time=battle.time
+    run.kills+=dk; battleSync.kills=battle.kills
+    run.echoes=(run.echoes||0)+de; battleSync.echoes=battle.echoes
+    run.hp=battle.hero.hp
+    if(run.contract==='rift'){
+      run.flasks=battle.hero.flasks
+      run.revived=battle.players[0].revived
+    }
+    const attemptTaken=battle.players[0].taken||{}
+    run.taken=run.taken||{}
+    if(run.contract==='rift'&&run.room==='core'){
+      run.attemptTaken={...attemptTaken}
+    }else{
+      for(const [k,v] of Object.entries(attemptTaken)){
+        const prev=battleSync.taken[k]||0
+        const diff=Math.max(0,v-prev)
+        if(diff) run.taken[k]=(run.taken[k]||0)+diff
+        battleSync.taken[k]=v
+      }
+      run.attemptTaken=run.taken
+    }
+    run.killedBy=battle.players[0].killedBy||null
+    if(run.room!=='core'&&run.combo<12&&battle.bestCombo>=12) run.roll++
+    run.combo=Math.max(run.combo,battle.bestCombo)
+    db.record=Math.max(db.record,run.combo)
+  }
+  function renderMinimap(){
+    const mm=$('#minimap')
+    if(!mm||!run?.map||page!=='battle'){
+      if(mm) mm.hidden=true
+      return
+    }
+    mm.hidden=false
+    mm.classList.toggle('expanded',mapExpanded)
+    const map=run.map
+    const allRooms=Object.values(map.rooms)
+    const visibleIds=new Set()
+    for(const r of allRooms){
+      if(r.visited){
+        visibleIds.add(r.id)
+        for(const tid of Object.values(r.exits||{})) visibleIds.add(tid)
+      }
+    }
+    const visible=allRooms.filter(r=>visibleIds.has(r.id))
+    let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity
+    for(const r of visible){
+      minX=Math.min(minX,r.gx); maxX=Math.max(maxX,r.gx)
+      minY=Math.min(minY,r.gy); maxY=Math.max(maxY,r.gy)
+    }
+    const cellW=mapExpanded?96:34, cellH=mapExpanded?48:26
+    const gapX=mapExpanded?24:12, gapY=mapExpanded?20:10
+    const stepX=cellW+gapX, stepY=cellH+gapY
+    const w=(maxX-minX)*stepX+cellW, h=(maxY-minY)*stepY+cellH
+    const posOf=r=>[(r.gx-minX)*stepX,(r.gy-minY)*stepY]
+    const links=[]
+    const seen=new Set()
+    for(const a of visible){
+      for(const tid of Object.values(a.exits||{})){
+        if(!visibleIds.has(tid)) continue
+        const key=a.id<tid?`${a.id}-${tid}`:`${tid}-${a.id}`
+        if(seen.has(key)) continue
+        seen.add(key)
+        const b=map.rooms[tid]
+        const [ax,ay]=posOf(a), [bx,by]=posOf(b)
+        if(a.gy===b.gy){
+          const lx=Math.min(ax,bx)+cellW, ly=ay+Math.round(cellH/2)-1
+          links.push(`<div class="mm-link" style="left:${lx}px;top:${ly}px;width:${gapX}px;height:2px"></div>`)
+        }else if(a.gx===b.gx){
+          const lx=ax+Math.round(cellW/2)-1, ly=Math.min(ay,by)+cellH
+          links.push(`<div class="mm-link" style="left:${lx}px;top:${ly}px;width:2px;height:${gapY}px"></div>`)
+        }
+      }
+    }
+    const canTravel=!battle?.enemies?.length&&clearDelay<=0
+    const nodes=visible.map(r=>{
+      const [x,y]=posOf(r)
+      const isCur=r.id===map.current
+      const cls=['mm-node',
+        isCur?'current':'',
+        !r.visited?'unvisited':r.cleared?'cleared':'',
+        r.visited&&!isCur&&canTravel?'travelable':''
+      ].filter(Boolean).join(' ')
+      const actAttr=r.visited&&!isCur?`data-action="travel:${r.id}"`:'disabled'
+      const tip=`${r.name} · ${r.badge}${isCur?' (当前位置)':r.visited?(canTravel?' (点击快速传送)':' (清场后可传送)'):' (未探索)'}`
+      const inner=mapExpanded
+        ? `<span>${r.name}</span><small style="color:${isCur?'#090a0e':r.tone}">${r.badge}${r.visited&&r.looted&&['supply','repair'].includes(r.kind)?'·已领':''}</small>`
+        : `${r.badge.slice(0,2)}<i style="background:${r.tone}"></i>`
+      return `<button type="button" class="${cls}" ${actAttr} data-room-id="${r.id}" data-room-kind="${r.kind}" title="${tip}" style="left:${x}px;top:${y}px;width:${cellW}px;height:${cellH}px">${inner}</button>`
+    }).join('')
+    const prog=StationMap.progress(map)
+    mm.innerHTML=`
+      <div class="mm-head">
+        <small>站区图 ${prog.visited}/${prog.total}</small>
+        <button type="button" data-action="toggle-map" title="展开/收起地图 (M)">${mapExpanded?'收起':'放大'}</button>
+      </div>
+      <div class="mm-canvas" style="width:${w}px;height:${h}px">${links.join('')}${nodes}</div>
+      ${mapExpanded?`<div class="mm-legend">
+        <span><i style="background:#f2ede4"></i>当前位置</span>
+        <span><i style="background:#89c2c9"></i>交战区</span>
+        <span><i style="background:#f0c446"></i>芯片补给</span>
+        <span><i style="background:#64ffc0"></i>紧急维修</span>
+        <span><i style="background:#ff9044"></i>精英双芯片</span>
+        <span><i style="background:#e6394c"></i>记忆库首领</span>
+      </div>`:`<div class="mm-foot"><span>${canTravel?'点已探索房传送':'清场解锁门'}</span><span class="mm-key">M</span></div>`}`
+  }
+  function handleBattleEvent(e){
+    arena.event(e)
+    if(e.type==='room_clear'){
+      const node=currentNode()
+      if(node&&!node.cleared){
+        node.cleared=true
+        syncBattleToRun()
+        if(run.contract!=='rift'&&node.wave.length>0&&node.kind!=='boss'){
+          const heal=Math.min(maxHp(run)-battle.hero.hp,15)
+          run.heal=heal
+          if(heal>0){battle.hero.hp+=heal;run.hp=battle.hero.hp}
+        }else run.heal=0
+        run.flaskRefill=false
+        checkpoint('battle')
+        renderMinimap()
+        if(!node.looted&&node.rewards>0) clearDelay=.65
+      }
+    }
+  }
+  function loadRoom(fromDir=null){
+    const node=currentNode()
+    if(node){
+      run.room=node.bg
+      const sp=StationMap.entrySpawn(node,fromDir)
+      arena=new Arena($('#field'),{...run,node,map:run.map},db,sfx,touch)
+      battle=new Battle({...run,room:node.bg,width:node.width,customWave:node.cleared?[]:node.wave,elite:node.elite,explore:true,spawnX:sp.x,spawnY:sp.y,spawnDir:sp.dir,onEvent:handleBattleEvent})
+      entryGrace=.55; doorHold=0; clearDelay=0
+    }else{
+      arena=new Arena($('#field'),run,db,sfx,touch)
+      battle=new Battle({...run,onEvent:e=>arena.event(e)})
+    }
+    battleSync={time:0,kills:0,echoes:0,taken:{}}
     finished=0
     if(run.stage==='battle') arena.render(battle,0)
-    else arena.background(arena.ctx)
+    else arena.background(arena.ctx,battle)
+  }
+  function enterNode(nodeId,fromDir=null){
+    if(!run?.map?.rooms?.[nodeId]) return
+    if(page==='battle'&&battle) syncBattleToRun()
+    run.map.current=nodeId
+    const node=run.map.rooms[nodeId]
+    node.visited=true
+    run.room=node.bg
+    if(node.kind==='repair'||node.kind==='elite') addOnce(db.routes,node.bg)
+    if(run.contract==='rift'&&node.kind==='boss'){
+      if(!run.bossSnap) run.bossSnap={revived:!!run.revived}
+      run.hp=maxHp(run)
+      run.flasks=run.maxFlasks??Battle.rift.flask.max
+      run.revived=run.bossSnap.revived
+      run.bossCheckpoint=true
+    }
+    mapExpanded=false
+    checkpoint('battle')
+    loadRoom(fromDir)
+    show('battle')
+    if(run.contract==='rift'&&node.kind==='boss') notice('记忆库检查点已激活　·　生命与修复剂已补满')
+    else if(node.kind==='boss'&&Loot.sets(run.chips).length) notice('套装激活　/　'+Loot.sets(run.chips).map(set=>set.name).join('、'))
+    else if(node.kind==='supply'&&!node.looted) notice('废弃补给舱 · 走近芯片箱'+(touch?'点击开启':'按 E 领取芯片'))
+    else if(node.kind==='repair'&&!node.looted) notice(run.contract==='rift'?'紧急维修间 · 走近维修舱扩充并补满修复剂':'紧急维修间 · 走近维修舱恢复生命')
   }
   function enter(room){
     run.room=room
@@ -404,26 +583,7 @@
     else ({loot,route,judgment})[run.stage]()
   }
   function endRoom(){
-    run.time+=battle.time
-    run.kills+=battle.kills
-    run.echoes=(run.echoes||0)+battle.echoes
-    run.hp=battle.hero.hp
-    if(run.contract==='rift'){
-      run.flasks=battle.hero.flasks
-      run.revived=battle.players[0].revived
-    }
-    const attemptTaken=battle.players[0].taken||{}
-    run.taken=run.taken||{}
-    if(run.contract==='rift'&&run.room==='core'){
-      run.attemptTaken=attemptTaken
-    }else{
-      for(const [k,v] of Object.entries(attemptTaken)) run.taken[k]=(run.taken[k]||0)+v
-      run.attemptTaken=run.taken
-    }
-    run.killedBy=battle.players[0].killedBy||null
-    if(run.room!=='core'&&run.combo<12&&battle.bestCombo>=12) run.roll++
-    run.combo=Math.max(run.combo,battle.bestCombo)
-    db.record=Math.max(db.record,run.combo)
+    syncBattleToRun()
     if(battle.status==='lost'){
       if(run.contract==='rift') run.deaths=(run.deaths||0)+1
       return result()
@@ -453,7 +613,15 @@
   function loadout(){return badges(run)+sets(run.chips)}
   function loot(){
     checkpoint('loot')
-    const extra=run.room==='rail'&&run.rewards===1
+    const node=currentNode()
+    const extra=(node?node.rewards===2:run.room==='rail')&&run.rewards===1
+    const clueByNode={
+      start:'闸机吐出半截旧车票。四周有多条站台连廊，可随时查看右上角小地图自由探索。',
+      combat1:'换乘通道的广播屏闪过残影，清场后发光闸门已解除封锁。',
+      combat2:'装运清单的收件人是穹顶公司。记忆库与机械站长就在前方。',
+      supply:'撬开封存已久的补给舱，里面完好地保存着一批站台改装芯片。',
+      elite:extra?'安保隔离区的第二层保险柜弹开，还可再装载一枚芯片。':'清除了隔离区的精英防卫队，缴获双份芯片补给。'
+    }
     const clue={
       gate:'闸机吐出半截旧车票。磨损的磁条里，竟然还藏着一段录音。',
       lab:'维修日志　“第 47 号乘客记忆稳定。有人调用广播时，请勿断电。”',
@@ -465,8 +633,9 @@
         :run.flaskRefill?`修复剂上限 +1 并补满 (${run.flasks} / ${run.maxFlasks})　·　生命 ${run.hp} / ${cap}`
         :`断层无自动修复　·　生命 ${run.hp} / ${cap}　·　修复剂 ${run.flasks} / ${run.maxFlasks}`)
       : `${extra?'额外改装机会':run.heal?`生命修复 +${run.heal}`:'生命已满'}　${run.hp} / ${cap}`
-    panel('loot',`AREA CLEAR　/　${rooms[run.room]}`,extra?'轨道额外补给':'选择一枚芯片',`
-      <p class="story">${clue[run.room]}</p>
+    const title=extra?'额外芯片补给':node?.kind==='supply'?'补给舱芯片':'选择一枚芯片'
+    panel('loot',`AREA CLEAR　/　${roomLabel(run)}`,title,`
+      <p class="story">${node?clueByNode[node.kind]||clue[run.room]:clue[run.room]}</p>
       <div class="line"><b class="cyan">${statusLine}</b><small>${run.rewards>1?'本次可选 2 枚，分两次装载':'装载后，本局持续生效'}</small></div>
       ${cards(run,run.offers,'chip')}
       ${loadout()}
@@ -479,7 +648,7 @@
     panel('route','ROUTE SELECT　/　02','前往记忆库',`
       <p class="story">车票里传来妹妹久违的声音。“姐，如果你还能听见我，去找站长。”</p>
       <div class="grid pair">${['lab','rail'].map((id,i)=>`<button data-nav data-action="room:${id}" class="option destination">
-        <img src="assets/${id}.jpg" alt="">
+        <img src="assets/${id}.png" alt="">
         <span class="index">${i?'高危　/　3 波敌人':'常规　/　2 波敌人'}</span>
         <strong>${rooms[id]}${icon('go')}</strong>
         <span>${isRift?(i?'不补充修复剂，清场装载两枚芯片。':'清场补满修复剂且上限 +1，装载一枚芯片。'):(i?'清场修复 20 点生命，装载两枚芯片。':'清场修复 55 点生命，装载一枚芯片。')}</span>
@@ -549,7 +718,7 @@
     const winNote=firstRift
       ? '首次通关断层委托！已解锁徽章与酒吧称号「断层行者」。'
       : `结局收集 ${db.endings.length} / 2　·　${db.wins===1?'首次通关，今后出发时随机继承一枚芯片。':'再次出发时会随机继承一枚芯片。'}`
-    panel('result',win?'MISSION COMPLETE　/　委托完成':`SIGNAL LOST　/　${rooms[run.room]}`,win?endings[id][0]:'信号中断',`
+    panel('result',win?'MISSION COMPLETE　/　委托完成':`SIGNAL LOST　/　${roomLabel(run)}`,win?endings[id][0]:'信号中断',`
       ${causeBanner}
       <p class="story">${win?endings[id][1]:failTip}</p>
       ${sources}
@@ -565,7 +734,7 @@
     const goal=run.room==='core'?'击败机械站长，取回记忆匣':'消灭所有守卫，前往记忆库'
     const side=run.room==='core' ? (run.combo>=12?'支线完成　·　12 连击':'支线未完成　·　12 连击') :
       Math.max(run.combo,battle.bestCombo)>=12?'支线完成　·　12 连击':'支线　达成 12 连击，获得一次芯片重抽'
-    panel('pause',`PAUSED　/　${rooms[run.room]}`,'行动暂停',`
+    panel('pause',`PAUSED　/　${roomLabel(run)}`,'行动暂停',`
       <p class="lead">${goal}</p>
       <p class="story">${side}</p>
       ${loadout()}
@@ -581,7 +750,7 @@
     if(page==='practice'||page==='calibrate'){arena=battle=null;return camp.arcade()}
     if(page==='fortune')return home()
     if(duo.handles(page))return duo.back()
-    if(page==='battle') pause()
+    if(page==='battle'){if(mapExpanded){mapExpanded=false;renderMinimap()}else pause()}
     else if(page==='pause') show('battle')
     else if(page==='abandon') pause(4)
     else if(page==='guide'||page==='settings') previous==='pause'?pause(page==='guide'?1:2):previous==='title'?title():home()
@@ -630,7 +799,17 @@
       case 'settings':settings();break
       case 'tab':case 'role':case 'weapon':case 'skill':case 'shuffle':changeBuild(id,val);break
       case 'launch':if(editing)editing.accept({...draft});else newRun();break
-      case 'deploy':enter('gate');break
+      case 'deploy':if(run.map)enterNode(run.map.current);else enter('gate');break
+      case 'toggle-map':mapExpanded=!mapExpanded;renderMinimap();break
+      case 'travel':{
+        if(!run?.map?.rooms?.[val])break
+        const dest=run.map.rooms[val]
+        if(!dest.visited||val===run.map.current)break
+        if(battle?.enemies?.length||clearDelay>0){notice('请先清空当前房间的敌人再传送');break}
+        enterNode(val)
+        notice('已切换至 '+dest.name)
+        break
+      }
       case 'duo':duo.hall();break
       case 'match-menu':duo.back();break
       case 'team':duo.action(val,action.split(':')[2]);break
@@ -638,7 +817,17 @@
       case 'roll':run.roll--;deal(run.offers);break
       case 'chip':
         install(val)
-        if(--run.rewards) deal()
+        if(battle?.players?.[0]){battle.players[0].chips.add(val);if(arena)arena.run=run}
+        if(run.map){
+          if(--run.rewards>0) deal()
+          else{
+            const node=currentNode()
+            if(node)node.looted=true
+            checkpoint('battle')
+            show('battle')
+            notice('芯片已装载 · 穿过发光通道门或点击小地图探索下个房间')
+          }
+        }else if(--run.rewards) deal()
         else if(run.room==='gate') route()
         else enter('core')
         break
@@ -649,7 +838,10 @@
         run.revived=run.bossSnap?.revived??false
         run.killedBy=null
         run.attemptTaken=null
-        enter('core')
+        if(run.map){
+          const bossNode=Object.values(run.map.rooms).find(r=>r.kind==='boss')
+          enterNode(bossNode?bossNode.id:run.map.current)
+        }else enter('core')
         break
       case 'giveup-boss':{
         const earnings=camp.reward(run,false)
@@ -687,13 +879,13 @@
   })
   function pauseOnBlur(){
     resetInput()
-    if(page==='battle') pause()
+    if(page==='battle'){if(mapExpanded){mapExpanded=false;renderMinimap()}else pause()}
     if(page==='coop')duo.blur()
   }
   window.addEventListener('blur',pauseOnBlur)
   document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseOnBlur();mix()})
   const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
-    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',Space:'dash',KeyK:'dash',KeyL:'skill',KeyU:'heavy',KeyI:'jump',KeyQ:'flask'}
+    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',Space:'dash',KeyK:'dash',KeyL:'skill',KeyU:'heavy',KeyI:'jump',KeyQ:'flask',KeyE:'use'}
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing) return
     gesture()
@@ -718,6 +910,10 @@
     if(page==='coop'&&duo.local&&duo.localKey(e))return
     if(k==='Escape'||(k==='KeyP'&&['battle','pause'].includes(page))){
       if(!e.repeat) back()
+      e.preventDefault();return
+    }
+    if(page==='battle'&&k==='KeyM'&&run?.map){
+      if(!e.repeat){mapExpanded=!mapExpanded;renderMinimap()}
       e.preventDefault();return
     }
     if(page==='battle'||page==='coop'||page==='practice'){
@@ -796,7 +992,12 @@
     if(page==='calibrate'&&camp.round<3)camp.update(now)
     if(duo.handles(page)&&page!=='coop')duo.tick(dt)
     if(!['battle','coop','practice'].includes(page)||dt===0)return
+    if(page==='battle'&&mapExpanded){
+      arena.render(battle,0)
+      return
+    }
     if(page==='coop'||battle.status==='active'){
+      const useTap=taps.has('use')
       const controls={
         x:down('right')-down('left')+joyX,y:down('down')-down('up')+joyY,
         attack:!!down('attack')||taps.has('attack'),dash:taps.has('dash'),skill:taps.has('skill'),
@@ -808,6 +1009,88 @@
       if(page==='battle'&&battle.difficulty==='rift'){
         const fb=$('[data-touch=flask]')
         if(fb)fb.textContent='修复 '+battle.hero.flasks
+      }
+      if(page==='battle'&&clearDelay>0){
+        clearDelay-=dt
+        if(clearDelay<=0){
+          const node=currentNode()
+          if(node&&!node.looted&&node.rewards>0){
+            run.rewards=node.rewards
+            deal()
+            return
+          }
+        }
+      }
+      if(page==='battle'&&run?.map&&battle.status==='active'){
+        entryGrace=Math.max(0,entryGrace-dt)
+        const node=currentNode(), h=battle.hero, useBtn=$('[data-touch=use]')
+        let prompt='', useLabel=''
+        const prop=StationMap.propPosition(node)
+        if(prop&&!node.looted&&Math.abs(h.x-prop.x)<=prop.rx&&Math.abs(h.y-prop.y)<=prop.ry){
+          prompt=(touch?'点交互':'按 E')+' 使用'+prop.label
+          useLabel=prop.kind==='supply'?'开启':'维修'
+          if(useTap){
+            if(prop.kind==='supply'){
+              syncBattleToRun()
+              run.roll++
+              run.heal=0; run.flaskRefill=false
+              run.rewards=1
+              node.looted=true
+              sfx('pulse')
+              deal()
+              return
+            }else if(prop.kind==='repair'){
+              node.looted=true
+              sfx('pulse')
+              if(run.contract==='rift'){
+                run.maxFlasks=Math.min(4,(run.maxFlasks||Battle.rift.flask.max)+Battle.rift.flask.labBonus)
+                run.flasks=run.maxFlasks
+                battle.hero.maxFlasks=run.maxFlasks
+                battle.hero.flasks=run.flasks
+                notice(`应急维修舱已启用 · 修复剂上限 +1 并补满 (${run.flasks}/${run.maxFlasks})`)
+              }else{
+                const heal=Math.min(maxHp(run)-battle.hero.hp,60)
+                battle.hero.hp+=heal
+                run.hp=battle.hero.hp
+                if(heal>0) arena.event({type:'heal',x:h.x,y:h.y,amount:heal})
+                notice(heal>0?`应急维修舱已启用 · 生命恢复 +${heal}`:'应急维修舱已启用 · 生命已满')
+              }
+              syncBattleToRun()
+              checkpoint('battle')
+              renderMinimap()
+            }
+          }
+        }
+        if(!prompt&&!battle.enemies.length&&entryGrace<=0&&clearDelay<=0){
+          const posMap=StationMap.exitPositions(node)
+          let nearNS=false
+          for(const [dir,targetId] of Object.entries(node.exits||{})){
+            const pos=posMap[dir], target=run.map.rooms[targetId]
+            if(!pos||!target) continue
+            if(dir==='W'&&h.x<=118&&Math.abs(h.y-pos.y)<=pos.ry){
+              enterNode(targetId,'W'); return
+            }
+            if(dir==='E'&&h.x>=node.width-118&&Math.abs(h.y-pos.y)<=pos.ry){
+              enterNode(targetId,'E'); return
+            }
+            if((dir==='N'||dir==='S')&&Math.abs(h.x-pos.x)<=pos.rx&&Math.abs(h.y-pos.y)<=pos.ry){
+              nearNS=true
+              prompt=(touch?'点进门前往 ':'按 E 或推方向进入 ')+target.name+' · '+target.badge
+              useLabel='进门'
+              const pushing=(dir==='N'&&controls.y<-.25)||(dir==='S'&&controls.y>.25)
+              doorHold=pushing?doorHold+dt:0
+              if(useTap||doorHold>=.22){
+                enterNode(targetId,dir); return
+              }
+            }
+          }
+          if(!nearNS) doorHold=0
+        }
+        arena.nearPrompt=prompt
+        if(useBtn){
+          useBtn.hidden=!useLabel
+          if(useLabel) useBtn.textContent=useLabel
+        }
       }
     }else finished+=dt
     if(page==='practice')camp.certify(arena.training)

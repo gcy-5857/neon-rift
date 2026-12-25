@@ -94,7 +94,7 @@
           <div class="departure">
             ${this.drink?`<span class="drink-ready"><i style="background:${this.drink.color}"></i>已备好 · ${this.drink.name}</span>`:''}
             <button class="leave-camp" data-action="start">
-            <div><small>${saved?'AUTO SAVE　/　'+this.rooms[saved.room]:'CH.01　/　末班车'}</small>${mission}</div><span class="dep-arrow" aria-hidden="true">→</span></button>
+            <div><small>${saved?'AUTO SAVE　/　'+(saved.map?.rooms?.[saved.map.current]?.name||this.rooms[saved.room]):'CH.01　/　末班车'}</small>${mission}</div><span class="dep-arrow" aria-hidden="true">→</span></button>
           </div>
         </footer>
       </div>`)

@@ -8,16 +8,18 @@
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/title.jpg" as="image">
   <link rel="preload" href="assets/bar.jpg" as="image">
-  <link rel="stylesheet" href="style.css?v=3">
-  <link rel="stylesheet" href="duo.css?v=3">
-  <link rel="stylesheet" href="camp.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="duo.css?v=4">
+  <link rel="stylesheet" href="camp.css?v=4">
 </head>
 <body>
   <main id="game">
     <div id="cover"></div>
     <section id="world" hidden>
       <canvas id="field" width="1280" height="720" aria-label="战场"></canvas>
+      <aside id="minimap" hidden aria-label="站区小地图"></aside>
       <div id="touch">
+        <button data-touch="use" hidden>交互</button>
         <button data-touch="flask" hidden>修复</button>
         <button data-touch="heavy">重击</button>
         <button data-touch="jump">跳跃</button>
@@ -32,15 +34,16 @@
     <div id="notice" aria-live="polite"></div>
     <noscript>请开启 JavaScript 以运行游戏。</noscript>
   </main>
-  <script src="js/combat.js?v=3"></script>
-  <script src="js/loot.js?v=3"></script>
-  <script src="js/room.js?v=3"></script>
-  <script src="js/actors.js?v=3"></script>
-  <script src="js/icons.js?v=3"></script>
-  <script src="js/arena.js?v=3"></script>
-  <script src="js/loadout.js?v=3"></script>
-  <script src="js/duo.js?v=3"></script>
-  <script src="js/camp.js?v=3"></script>
-  <script src="js/game.js?v=3"></script>
+  <script src="js/combat.js?v=4"></script>
+  <script src="js/loot.js?v=4"></script>
+  <script src="js/map.js?v=4"></script>
+  <script src="js/room.js?v=4"></script>
+  <script src="js/actors.js?v=2"></script>
+  <script src="js/icons.js?v=4"></script>
+  <script src="js/arena.js?v=4"></script>
+  <script src="js/loadout.js?v=4"></script>
+  <script src="js/duo.js?v=4"></script>
+  <script src="js/camp.js?v=4"></script>
+  <script src="js/game.js?v=4"></script>
 </body>
 </html>

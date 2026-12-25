@@ -10,7 +10,7 @@
   }
   for(const key of [...Object.keys(stages),'portraits']){
     const img=new Image()
-    img.src=`assets/${key}.jpg`
+    img.src=`assets/${key}.png`
     maps[key]=img
   }
   stages.practice=['00','模拟训练场','']
@@ -440,6 +440,11 @@
       this.ctx=canvas.getContext('2d')
       this.run=run
       this.room=run.room
+      this.node=run.node||null
+      this.mapRef=run.map||null
+      this.nearPrompt=''
+      this.camX=0
+      this.camInit=false
       this.db=db
       this.touch=touch
       this.sound=sound
@@ -469,11 +474,21 @@
       switch(type){
         case 'wave':{
           if(this.room==='practice')break
+          if(this.node){
+            const sub=this.node.kind==='boss'?'站长　“末班车已停运。请勿靠近乘客。”':
+              this.node.elite?'高危精英区 · 清场可挑选 2 枚芯片':
+              '消灭区域内敌人以解锁通道门'
+            this.message(this.node.name,sub,2.3,this.node.tone||yellow)
+            break
+          }
           const [,name,story]=stages[this.room]
           const sub=this.room==='gate'&&e.wave===2?'站在红区内，边框变黄时闪避，残影会反击':'留意地面红色预警'
           this.message(e.wave===1?name:`第 ${e.wave} 波`,e.wave===1?story:sub,e.wave===1?2.65:1.95)
           break
         }
+        case 'room_clear':
+          this.message('区域肃清','发光通道已解锁，前往探索下个房间',2.2,cyan)
+          break
         case 'echo':
           add(.52)
           this.particles(x,y-48,18,cyan)
@@ -521,7 +536,7 @@
             if(e.move!=='heavy'||e.charge>=.99)this.training.add(e.move)
             this.shake=Math.max(this.shake,e.move==='heavy'?5:3)
             this.particles(x,y-(e.z||0)-42,15,colorOf(e),e.dir)
-            add(.67,{type:'caption',y:y-Math.min(65,e.z||0),x:Math.max(105,Math.min(1175,x))})
+            add(.67,{type:'caption',y:y-Math.min(65,e.z||0),x:Math.max(105,Math.min((this.worldWidth||1280)-105,x))})
           }
           break
         }
@@ -628,14 +643,26 @@
         ctx.restore()
       }
     }
-    background(ctx){
+    background(ctx,b){
+      const W=b?.width||1280
       const pic=maps[this.room]
-      if(pic.naturalWidth)ctx.drawImage(pic,-3,-3,1286,726)
-      else rect(ctx,0,0,1280,720,'#0d192e')
+      if(pic.naturalWidth){
+        ctx.drawImage(pic,-3,-3,1286,726)
+        if(W>1280){
+          ctx.save()
+          ctx.translate(2560,0);ctx.scale(-1,1)
+          ctx.drawImage(pic,-3,-3,1286,726)
+          ctx.restore()
+          // Subtle subway structural column marking the mirrored span join
+          rect(ctx,1270,0,20,408,'#06080ee6')
+          rect(ctx,1274,0,2,408,'#f2ede426')
+          rect(ctx,1286,0,2,408,'#f2ede418')
+        }
+      }else rect(ctx,0,0,W,720,'#0d192e')
       const grad=ctx.createLinearGradient(0,0,0,720)
       grad.addColorStop(0,'#020614ae');grad.addColorStop(.33,'#010a1518')
       grad.addColorStop(.53,'#02050b3d');grad.addColorStop(.85,'#02050b22');grad.addColorStop(1,'#010614bb')
-      rect(ctx,0,0,1280,720,grad)
+      rect(ctx,0,0,W,720,grad)
       if(this.room==='practice'){
         rect(ctx,0,0,1280,720,'#061f33a6')
         const base=370
@@ -660,13 +687,13 @@
         return
       }
       if(this.room==='core'){
-        glow(ctx,640,204,196+14*Math.sin(this.time*3),'#ff19002e')
+        glow(ctx,Math.round(W*.5),204,196+14*Math.sin(this.time*3),'#ff19002e')
         return
       }
       if(!this.db.rain||this.room==='lab')return
       for(const [x,y,z] of this.sky){
         const pos=(y+this.time*(.8+z*.4))%1
-        const X=(x-pos*.08+1)%1*1280,Y=pos*720
+        const X=this.camX+(x-pos*.08+1)%1*1280,Y=pos*720
         if(Y>399&&pos>.62+x*.36){
           if(pos<.64+x*.36)ellipse(ctx,X,Y,7,2,'#c4faff73',1)
           continue
@@ -674,6 +701,93 @@
         ctx.strokeStyle=`rgba(174,220,255,${.15*z})`;ctx.lineWidth=1.2
         ctx.beginPath();ctx.moveTo(X,Y);ctx.lineTo(X-2*z,Y+16*z);ctx.stroke()
       }
+    }
+    drawExits(ctx,b){
+      if(!this.node||!this.mapRef||typeof StationMap==='undefined')return
+      const unlocked=!b.enemies.length
+      const posMap=StationMap.exitPositions(this.node)
+      const pulse=.62+.38*Math.sin(this.time*5)
+      const arrows={W:'«',E:'»',N:'▲',S:'▼'}
+      for(const [dir,targetId] of Object.entries(this.node.exits||{})){
+        const pos=posMap[dir], target=this.mapRef.rooms[targetId]
+        if(!pos||!target)continue
+        const tone=unlocked?(target.tone||'#f2ede4'):'#e6394c'
+        ctx.save()
+        if(dir==='W'||dir==='E'){
+          const edgeX=dir==='W'?0:b.width-76
+          const grad=ctx.createLinearGradient(dir==='W'?0:b.width,0,dir==='W'?110:b.width-110,0)
+          grad.addColorStop(0,unlocked?tone+'55':'#e6394c26')
+          grad.addColorStop(1,tone+'00')
+          rect(ctx,dir==='W'?0:b.width-110,415,110,235,grad)
+          ellipse(ctx,pos.x,pos.y,38,84,unlocked?tone+'22':'#e6394c14')
+          ellipse(ctx,pos.x,pos.y,38,84,tone+(unlocked?'cc':'55'),unlocked?2.4:1.4)
+          const sway=(dir==='E'?1:-1)*Math.sin(this.time*6)*6
+          text(ctx,arrows[dir],pos.x+sway,pos.y-4,34,tone,'center')
+          const tagX=dir==='W'?112:b.width-112
+          const label=unlocked?`${target.name} · ${target.badge}`:'封锁中'
+          const w=label.length*13+24
+          rect(ctx,tagX-w/2,pos.y-88,w,26,'#090a0ee6')
+          rect(ctx,tagX-w/2,pos.y-88,3,26,tone)
+          text(ctx,label,tagX+2,pos.y-75,13,unlocked?white:'#ff8496','center')
+        }else if(dir==='N'){
+          // Back-wall bulkhead doorway
+          rect(ctx,pos.x-54,322,108,96,'#090a0ee0')
+          ctx.strokeStyle=tone+(unlocked?'cc':'66');ctx.lineWidth=unlocked?2.5:1.5
+          ctx.strokeRect(pos.x-54,322,108,96)
+          if(unlocked){
+            glow(ctx,pos.x,370,68,tone+'36')
+            text(ctx,'▲',pos.x,362-Math.sin(this.time*5)*4,24,tone,'center')
+          }else text(ctx,'封锁',pos.x,370,14,'#ff6e84','center')
+          const label=unlocked?`${target.name} · ${target.badge}`:target.name
+          const w=label.length*13+24
+          rect(ctx,pos.x-w/2,292,w,24,'#090a0ee8')
+          rect(ctx,pos.x-w/2,292,3,24,tone)
+          text(ctx,label,pos.x+2,304,13,unlocked?white:'#a8a39a','center')
+          ellipse(ctx,pos.x,pos.y,58,14,tone+(unlocked?'44':'18'))
+          if(unlocked)ellipse(ctx,pos.x,pos.y,58*pulse,14*pulse,tone,1.8)
+        }else if(dir==='S'){
+          ellipse(ctx,pos.x,pos.y,68,15,tone+(unlocked?'38':'16'))
+          if(unlocked)ellipse(ctx,pos.x,pos.y,68*pulse,15*pulse,tone,2)
+          const label=unlocked?`▼ ${target.name} · ${target.badge}`:'封锁中'
+          const w=label.length*13+24
+          rect(ctx,pos.x-w/2,pos.y-36,w,24,'#090a0ee8')
+          rect(ctx,pos.x-w/2,pos.y-36,3,24,tone)
+          text(ctx,label,pos.x+2,pos.y-24,13,unlocked?white:'#ff8496','center')
+        }
+        ctx.restore()
+      }
+    }
+    drawProp(ctx){
+      if(!this.node||typeof StationMap==='undefined')return
+      const prop=StationMap.propPosition(this.node)
+      if(!prop)return
+      const used=!!this.node.looted
+      const tone=prop.kind==='supply'?'#f0c446':'#64ffc0'
+      ctx.save()
+      ctx.translate(prop.x,prop.y)
+      ellipse(ctx,0,6,56,16,used?'#090a0e88':tone+'33')
+      if(!used){
+        const p=.82+.18*Math.sin(this.time*5)
+        glow(ctx,0,-38,76*p,tone+'40')
+        ellipse(ctx,0,6,60*p,18*p,tone,2)
+      }
+      // Matte tactical terminal / supply crate
+      rect(ctx,-34,-54,68,54,'#12151f')
+      ctx.strokeStyle=used?'#505460':tone;ctx.lineWidth=2
+      ctx.strokeRect(-34,-54,68,54)
+      rect(ctx,-24,-42,48,14,used?'#222633':tone)
+      if(prop.kind==='repair'){
+        rect(ctx,-8,-20,16,4,used?'#505460':tone)
+        rect(ctx,-2,-26,4,16,used?'#505460':tone)
+      }else{
+        rect(ctx,-16,-20,32,6,used?'#505460':tone)
+      }
+      const label=used?(prop.kind==='supply'?'已开启':'已使用'):`${this.touch?'点交互':'E'}  ${prop.label}`
+      const w=label.length*13+26
+      rect(ctx,-w/2,-88,w,26,'#090a0ee8')
+      rect(ctx,-w/2,-88,3,26,used?'#505460':tone)
+      text(ctx,label,2,-75,13,used?'#8c919c':white,'center')
+      ctx.restore()
     }
     commandStrip(ctx,h,couch=false){
       const c=memberColor(h.id), left=h.id!=='p2'
@@ -843,9 +957,18 @@
         rect(ctx,1115,103,74,23,'#3a0b19eb')
         text(ctx,'断层难度',1152,115,12,'#ff6e84','center')
       }
-      text(ctx,no,985,51,26,rift?red:yellow,'left',true)
-      text(ctx,name,1169,49,20,white,'right')
-      text(ctx,this.room==='core'?'击败机械站长':`第 ${b.wave} / ${b.waves} 波　·　剩余 ${b.enemies.length}`,1169,79,15,'#b8d2e8','right')
+      if(this.node&&this.mapRef){
+        const prog=StationMap.progress(this.mapRef)
+        text(ctx,`${prog.visited}/${prog.total}`,980,51,21,rift?red:yellow,'left',true)
+        text(ctx,this.node.name,1171,49,19,white,'right')
+        const sub=this.node.kind==='boss'?'击败机械站长':
+          b.enemies.length?`剩余 ${b.enemies.length} 名敌人`:'已肃清 · 走发光门探索'
+        text(ctx,sub,1171,79,14,b.enemies.length?'#b8d2e8':'#64ffc0','right')
+      }else{
+        text(ctx,no,985,51,26,rift?red:yellow,'left',true)
+        text(ctx,name,1169,49,20,white,'right')
+        text(ctx,this.room==='core'?'击败机械站长':`第 ${b.wave} / ${b.waves} 波　·　剩余 ${b.enemies.length}`,1169,79,15,'#b8d2e8','right')
+      }
       const boss=b.enemies.find(e=>e.kind==='boss')
       if(boss){
         poly(ctx,[415,24,865,24,865,76,851,90,429,90,415,76],shade)
@@ -867,6 +990,24 @@
       }
       }
       this.commandStrip(ctx,h)
+      }
+      if(this.nearPrompt){
+        const w=this.nearPrompt.length*15+44
+        rect(ctx,640-w/2,568,w,34,'#090a0ef2')
+        rect(ctx,640-w/2,568,3,34,yellow)
+        text(ctx,this.nearPrompt,640+2,585,15,white,'center')
+      }
+      if(b.width>1280&&b.enemies.length){
+        const leftCount=b.enemies.filter(e=>e.x<this.camX+24).length
+        const rightCount=b.enemies.filter(e=>e.x>this.camX+1256).length
+        if(leftCount){
+          rect(ctx,16,336,78,30,'#2a0b14e6');rect(ctx,16,336,3,30,red)
+          text(ctx,`◀ 敌 ×${leftCount}`,56,351,14,'#ff8ea0','center')
+        }
+        if(rightCount){
+          rect(ctx,1186,336,78,30,'#2a0b14e6');rect(ctx,1261,336,3,30,red)
+          text(ctx,`敌 ×${rightCount} ▶`,1224,351,14,'#ff8ea0','center')
+        }
       }
       const left=this.deadline-t
       if(left>0){
@@ -926,12 +1067,20 @@
     render(b,dt){
       const ctx=this.ctx
       this.time+=dt
+      this.worldWidth=b.width||1280
+      const maxCam=Math.max(0,this.worldWidth-1280)
+      const targetCam=Math.max(0,Math.min(maxCam,(b.hero?.x||640)-640))
+      if(!this.camInit){this.camX=targetCam;this.camInit=true}
+      else this.camX+=(targetCam-this.camX)*Math.min(1,dt*8.5)
       this.shake=Math.max(0,this.shake-dt*44)
       this.red=Math.max(0,this.red-dt)
       this.fx=this.fx.filter(e=>(e.t+=dt)<e.life)
       ctx.save()
       if(this.db.shake&&this.shake>0)ctx.translate(Math.round(rnd(-1,1)*this.shake),Math.round(rnd(-1,1)*this.shake))
-      this.background(ctx)
+      ctx.translate(-Math.round(this.camX),0)
+      this.background(ctx,b)
+      this.drawExits(ctx,b)
+      this.drawProp(ctx)
       const actors=[...b.enemies,...b.players.map(p=>p.hero)].sort((a,c)=>a.y-c.y)
       for(const a of actors){
         const width=a.kind==='boss'?91:a.kind==='hound'?54:38
