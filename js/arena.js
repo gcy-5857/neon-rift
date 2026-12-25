@@ -10,7 +10,7 @@
   }
   for(const key of [...Object.keys(stages),'portraits']){
     const img=new Image()
-    img.src=`assets/${key}.png`
+    img.src=`assets/${key}.jpg`
     maps[key]=img
   }
   stages.practice=['00','模拟训练场','']

@@ -286,7 +286,7 @@
           [['publish','接通广播','向全城公开 47 名乘客的证词。'],['deliver','交还公司','用原件换取一张三年前的回执。']]
         body=`<p class="story">${branch?'“姐，如果你还能听见我，去找站长。” 请选择通往记忆库的路线。':'站长倒下后，妹妹的声音从记忆匣里传来。“他们把整车人的记忆接进了电网。帮我把名字念出来。”'}</p>
           <div class="grid pair">${choices.map(([id,name,desc])=>`<button data-nav class="option ${branch?'destination':'decision'}" data-action="team:vote:${id}">
-          ${branch?`<img src="assets/${id}.png" alt="">`:icon(id==='publish'?'signal':'lock')}<strong>${name}${icon('go')}</strong><span>${desc}</span></button>`).join('')}</div>
+          ${branch?`<img src="assets/${id}.jpg" alt="">`:icon(id==='publish'?'signal':'lock')}<strong>${name}${icon('go')}</strong><span>${desc}</span></button>`).join('')}</div>
           <small class="mini">每人一票，平票时听${this.local?' 1P':'房主'}的。超时未选视作弃权。</small>`
       }
       this.panel('match-choices',`${tag}　/　${this.rooms[state.room]}`,who+(waiting(p)?' 已确认':loot?' 选择芯片':' 请投票'),board+body,false)

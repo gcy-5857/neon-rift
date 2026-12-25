@@ -648,7 +648,7 @@
     panel('route','ROUTE SELECT　/　02','前往记忆库',`
       <p class="story">车票里传来妹妹久违的声音。“姐，如果你还能听见我，去找站长。”</p>
       <div class="grid pair">${['lab','rail'].map((id,i)=>`<button data-nav data-action="room:${id}" class="option destination">
-        <img src="assets/${id}.png" alt="">
+        <img src="assets/${id}.jpg" alt="">
         <span class="index">${i?'高危　/　3 波敌人':'常规　/　2 波敌人'}</span>
         <strong>${rooms[id]}${icon('go')}</strong>
         <span>${isRift?(i?'不补充修复剂，清场装载两枚芯片。':'清场补满修复剂且上限 +1，装载一枚芯片。'):(i?'清场修复 20 点生命，装载两枚芯片。':'清场修复 55 点生命，装载一枚芯片。')}</span>
