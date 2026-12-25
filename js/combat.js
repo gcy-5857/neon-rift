@@ -30,18 +30,18 @@
   ]
   // min/max describe one hit, before critical strikes and chip multipliers.
   const moves = {
-    blade:    {name:'圆月回旋',cd:1.8,min:70,max:156,hits:1,desc:'回身横扫四周，造成 70–156 点伤害。蓄力扩大范围。'},
-    gauntlet: {name:'雷鸣三式',cd:1.7,min:25,max:56,hits:3,desc:'紧贴目标突进三拳，每拳 25–56 点，末拳击退。'},
-    spear:    {name:'破阵贯刺',cd:1.9,min:78,max:174,hits:1,desc:'向前突进并贯穿一整排，造成 78–174 点伤害。'},
-    katana:   {name:'刹那居合',cd:2,min:44,max:91,hits:2,desc:'短暂无敌并穿越敌阵，残影补斩一次，每击 44–91 点。'},
-    pistol:   {name:'乱舞弹幕',cd:1.95,min:12,max:27,hits:6,desc:'六连射，每发 12–27 点。目标倒下后自动索敌。'},
-    rifle:    {name:'过载轨炮',cd:2.4,min:105,max:230,hits:1,desc:'全场直线穿透，造成 105–230 点伤害，后坐力使自己后移。'},
-    hammer:   {name:'震地断层',cd:2.25,min:90,max:180,hits:1,desc:'砸向身前大片区域，造成 90–180 点伤害并击晕杂兵。'},
-    disc:     {name:'悬停绞盘',cd:2.1,min:19,max:44,hits:4,desc:'投出悬停飞盘，定点切割四次，每次 19–44 点。'}
+    blade:    {name:'圆月回旋',cd:1.8,min:70,max:156,hits:1,desc:'回身横扫四周大片区域，高破韧并击退周围敌人。'},
+    gauntlet: {name:'雷鸣三式',cd:1.7,min:25,max:56,hits:3,desc:'紧贴目标突进连打三拳，持续削韧并由末拳击退。'},
+    spear:    {name:'破阵贯刺',cd:1.9,min:78,max:174,hits:1,desc:'向前突进并贯穿一整排敌人，兼具长距突袭与破韧。'},
+    katana:   {name:'刹那居合',cd:2,min:44,max:91,hits:2,desc:'短暂无敌并穿越敌阵，残影延迟补斩一次，高额破韧。'},
+    pistol:   {name:'乱舞弹幕',cd:1.95,min:12,max:27,hits:6,desc:'六连高速点射，目标倒下后自动转向下一名敌人。'},
+    rifle:    {name:'过载轨炮',cd:2.4,min:105,max:230,hits:1,desc:'全场直线穿透轨炮，借后坐力自动后移拉开身位。'},
+    hammer:   {name:'震地断层',cd:2.25,min:90,max:180,hits:1,desc:'重砸身前大片区域，高额破韧并震晕普通敌人。'},
+    disc:     {name:'悬停绞盘',cd:2.1,min:19,max:44,hits:4,desc:'投出悬停飞盘定点切割四次，持续压制与削韧。'}
   }
   const chargeTime=.8, gravity=1944, jumpSpeed=648
   const roles = [
-    {id:'ronin',name:'赛博武士',alias:'柒',hp:100,speed:1,dashDist:1,dashCd:1,weapon:'blade',skill:'pulse',skills:['pulse','iaido'],color:'#ffeb38',tag:'拔刀强攻 · 完闪刷新重击',desc:'三连末击伤害 +35%；完美闪避立刻重置重击冷却。'},
+    {id:'ronin',name:'赛博武士',alias:'柒',hp:100,speed:1,dashDist:1,dashCd:1,weapon:'blade',skill:'pulse',skills:['pulse','iaido'],color:'#ffeb38',tag:'拔刀强攻 · 完闪/弹反强斩',desc:'三连终结技伤害 +35%；完美闪避或弹反成功缩减技能冷却 1.8 秒，并令下次攻击直接释放终结技。'},
     {id:'hacker',name:'深网黑客',alias:'零鸦',hp:90,speed:1.06,dashDist:1,dashCd:1,weapon:'disc',skill:'hack',skills:['hack','overload'],color:'#45eaff',tag:'全域控场 · 漏洞增伤',desc:'主动技能冷却 -25%；技能命中给目标挂 4 秒漏洞（受击伤害 +25%）。'},
     {id:'gunner',name:'枪手',alias:'热砂',hp:90,speed:1.05,dashDist:1.2,dashCd:1,weapon:'rifle',skill:'barrage',skills:['barrage','snipe'],color:'#ff9044',tag:'远距狙杀 · 闪避补射',desc:'普攻暴击 +15%（远距 +30%）；每次闪避自动补射 24 伤点射。'},
     {id:'tank',name:'重装铁卫',alias:'铸山',hp:145,speed:.86,dashDist:.85,dashCd:1.1,weapon:'hammer',skill:'aegis',skills:['aegis','ram'],color:'#6f9bff',tag:'重甲霸体 · 护盾冲撞',desc:'减伤 30%，持护盾时免受击打断；闪避冲撞沿途敌人造成 26 伤。'},
@@ -135,8 +135,11 @@
 
   function actor(kind, x, y, rift=false) {
     const maxHp = (rift && RIFT.hp[kind]) || hpByKind[kind] || 100
+    const poiseBase = {hero:100,hound:45,drone:40,guard:75,boss:160}
+    const poiseMax = Math.round((poiseBase[kind]||60)*(rift?1.2:1))
     return {
       kind, x, y, maxHp, hp:maxHp, dir:kind === 'hero' ? 1 : -1, phase:1,
+      poise:poiseMax, poiseMax, poiseDelay:0, broken:0, hyper:0, hitStreak:0, streakTimer:0, react:'',
       moving:false, attack:0, windup:0, dash:false, hurt:0, invuln:0,
       action:null, cooldown:0, stun:0, recoil:0, pattern:0, vuln:0
     }
@@ -175,14 +178,15 @@
       id,name,role:role.id,weapon:weapon.id,skill:skill.id,maxHp,hp:clamp(config.hp??maxHp,0,maxHp),
       speed:role.speed,dashDist:role.dashDist,adrenaline:0,haste:0,
       stage:0,chainTime:0,shield:0,skillCd:0,skillMax,dashCd:0,dashMax,
+      guarding:false,parryWindow:0,parryCd:0,primedFinisher:false,
       z:0,vz:0,airborne:false,airUsed:false,jumpCd:0,charge:0,charging:false,
       heavyCd:0,heavyMax:moves[weapon.id].cd,move:'',pursuit:0,flasks,maxFlasks,drink:0
     })
     return {
       id,name,role:role.id,weapon,skill,chips,hero,combo:0,bestCombo:0,comboLife:0,
-      damage:0,healing:0,kills:0,hits:0,echoes:0,misses:0,revived:rift?!!config.revived:false,
+      damage:0,healing:0,kills:0,hits:0,echoes:0,parries:0,executions:0,misses:0,revived:rift?!!config.revived:false,
       maxHit:0,crits:0,taken:{},killedBy:null,
-      queue:{attack:0,dash:0,skill:0,jump:0,heavy:0,flask:0}, delayed:[],
+      queue:{attack:0,dash:0,guard:0,slam:0,skill:0,jump:0,heavy:0,flask:0}, delayed:[],
       luck:(role.id==='gambler' ? .2 : 0)+(chips.has('lucky') ? .2 : 0)+(chips.has('jackpot') ? .1 : 0)
     }
   }
@@ -213,10 +217,11 @@
     static roleSkills = roleSkills
 
     constructor(options={}) {
-      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal',width=1280,customWave=null,elite=false,explore=false,spawnX=null,spawnY=null,spawnDir=null} = options
+      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal',width=1280,customWave=null,elite=false,explore=false,spawnX=null,spawnY=null,spawnDir=null,modern} = options
       this.room = Object.hasOwn(rooms,room) ? room : 'gate'
       this.difficulty = difficulty==='rift' ? 'rift' : 'normal'
       this.rift = this.difficulty==='rift'
+      this.modern = modern ?? !(players?.length > 1)
       this.width = Math.max(1280, width || 1280)
       this.explore = !!explore
       this.elite = !!elite
@@ -268,8 +273,10 @@
       if (this.room==='practice') {
         this.status='active'
         this.wave=1
-        this.enemies=[actor('guard',458,535),actor('guard',850,500)]
-        for (const a of this.enemies) a.dummy=true
+        this.enemies=[actor('guard',458,535),actor('guard',850,520)]
+        this.enemies[0].dummy='target'
+        this.enemies[1].dummy=this.modern ? 'parry' : 'target'
+        this.enemies[1].cooldown=1.1
         for (const p of this.players) p.hero.hp=p.hero.maxHp
         Object.assign(this.hero,{x:365,y:535})
         return
@@ -315,11 +322,19 @@
       if (this.status!=='active' || !(dt>0)) return
       for (const p of this.players) {
         const keys = input[p.id] || (this.players.length===1 ? input : {})
+        const ix = clamp(+keys.x||0,-1,1), iy = clamp(+keys.y||0,-1,1)
+        const attackTap = !!keys.attack && !p.input?.attack
+        const guardTap = !!keys.guard && !p.input?.guard
         if (keys.jump && !p.input?.jump) p.queue.jump=.16
-        if (keys.heavy && !p.input?.heavy) p.queue.heavy=.24
+        if (!this.modern && keys.heavy && !p.input?.heavy) p.queue.heavy=.24
         if (keys.flask && !p.input?.flask) p.queue.flask=.16
-        p.input = {x:clamp(+keys.x||0,-1,1), y:clamp(+keys.y||0,-1,1),jump:!!keys.jump,heavy:!!keys.heavy,flask:!!keys.flask}
-        if (keys.attack) p.queue.attack=p.hero.dash||keys.dash ? .24 : .12
+        if (this.modern && guardTap) {
+          if (Math.hypot(ix,iy)>.15) p.queue.dash=.18
+          else p.queue.guard=.16
+        }
+        if (this.modern && attackTap && p.hero.airborne && iy>.35) p.queue.slam=.18
+        p.input = {x:ix, y:iy, attack:!!keys.attack, guard:!!keys.guard, jump:!!keys.jump, heavy:!!keys.heavy, flask:!!keys.flask}
+        if (keys.attack) p.queue.attack=p.hero.dash||keys.dash||p.queue.dash>0 ? .24 : .12
         if (keys.dash) p.queue.dash=.18
         if (keys.skill) p.queue.skill=.18
       }
@@ -360,7 +375,7 @@
         const target=nearest(a,heroes)
         if (!target) break
         this.advance(a,t)
-        if (!a.dummy) this.enemy(a,t,target)
+        if (!a.dummy || a.dummy==='parry') this.enemy(a,t,target)
       }
       this.bullets(t)
       this.enemies=this.enemies.filter(a=>a.hp>0)
@@ -393,6 +408,19 @@
       a.cooldown = Math.max(0, a.cooldown - t)
       a.stun = Math.max(0, a.stun - t)
       if (a.vuln>0) a.vuln = Math.max(0, a.vuln - t)
+      if (a.hyper>0) a.hyper = Math.max(0, a.hyper - t)
+      if (a.streakTimer>0) {
+        a.streakTimer = Math.max(0, a.streakTimer - t)
+        if (!a.streakTimer) a.hitStreak = 0
+      }
+      if (a.broken>0) {
+        a.broken = Math.max(0, a.broken - t)
+        if (!a.broken) { a.poise = a.poiseMax; a.react = '' }
+      } else if (a.kind!=='hero' && a.poise<a.poiseMax) {
+        if (a.poiseDelay>0) a.poiseDelay = Math.max(0, a.poiseDelay - t)
+        else a.poise = Math.min(a.poiseMax, a.poise + a.poiseMax*.22*t)
+      }
+      if (!a.stun && !a.broken && a.hurt<=0) a.react = ''
       a.x += a.recoil*t
       a.recoil *= Math.exp(-13*t)
       limit(a,this.width)
@@ -427,6 +455,8 @@
       h.charging=false
       h.charge=0
       h.drink=0
+      h.guarding=false
+      h.parryWindow=0
     }
 
     player(p,t) {
@@ -437,6 +467,8 @@
       h.jumpCd=Math.max(0,h.jumpCd-t)
       h.pursuit=Math.max(0,h.pursuit-t)
       h.chainTime=Math.max(0,h.chainTime-t)
+      h.parryWindow=Math.max(0,h.parryWindow-t)
+      h.parryCd=Math.max(0,h.parryCd-t)
       if (h.adrenaline>0) h.adrenaline=Math.max(0,h.adrenaline-t)
       if (h.haste>0) h.haste=Math.max(0,h.haste-t)
       this.vertical(p,t)
@@ -445,6 +477,22 @@
       const drinking=h.action?.type==='flask'
       let {x:dx,y:dy}=p.input
       if (dx*dx+dy*dy>1) [dx,dy]=norm(dx,dy)
+      if (this.modern && p.queue.guard && !h.dash && !h.airborne && !drinking && (!h.action || (h.action.type==='slash' && h.attack<.36))) {
+        if (h.action?.type==='slash') { h.action=null; h.attack=0; this.clearMove(h) }
+        p.queue.guard=0
+        h.guarding=true
+        const threat=nearest(h,this.enemies,a=>Math.abs(a.x-h.x)<420)
+        if (threat) h.dir=Math.sign(threat.x-h.x)||h.dir
+        if (h.parryCd<=0) {
+          h.parryWindow=this.rift ? .16 : .18
+          h.parryCd=.32
+          this.emit('guard_start',h,{dir:h.dir,parry:true},p)
+        }
+      }
+      if (h.guarding && (!p.input.guard || h.dash || h.airborne || drinking || h.action)) {
+        h.guarding=false
+        h.parryWindow=0
+      }
       if (p.queue.jump && !h.jumpCd && !h.airborne && !h.dash && (!h.action || h.action.type==='slash')) {
         this.clearMove(h)
         h.action=null
@@ -460,7 +508,11 @@
         if (this.zones.some(z=>z.progress>=.75 && within(h,z))) {
           p.delayed.push({...ellipse(h.x,h.y,195,105),type:'echo',delay:.32})
           p.echoes++
-          if (p.role==='ronin') h.heavyCd=0
+          if (p.role==='ronin') {
+            h.heavyCd=0
+            h.skillCd=Math.max(0,h.skillCd-1.8)
+            h.primedFinisher=true
+          }
           this.emit('echo',h,{dir:h.dir})
         }
         if (!dx && !dy) dx=h.dir
@@ -504,7 +556,12 @@
         h.drink=.001
         h.attack=h.chainTime=h.pursuit=p.queue.flask=0
         this.emit('flask',h,{state:'start',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
-      } else if (p.queue.heavy && !h.heavyCd && (!h.action || h.action.type==='slash')) {
+      } else if (this.modern && p.queue.slam && h.airborne && !h.action) {
+        h.move='slam'
+        h.airUsed=true
+        p.queue.slam=p.queue.attack=0
+        h.action={type:'slam',elapsed:0,duration:.46,height:h.z}
+      } else if (!this.modern && p.queue.heavy && !h.heavyCd && (!h.action || h.action.type==='slash')) {
         h.action=null
         h.attack=h.chainTime=h.pursuit=p.queue.heavy=0
         if (h.airborne) {
@@ -516,19 +573,27 @@
           h.move='charge'
           h.charge=0
         }
-      } else if (p.queue.attack && !h.action && !h.charging && !(h.airborne && h.airUsed)) {
-        this.startSwing(p,dx)
+      } else if (p.queue.attack && !h.action && !h.charging && !h.guarding && !(h.airborne && h.airUsed)) {
+        const execTarget = this.modern && !h.airborne
+          ? nearest(h,this.enemies,a=>a.broken>0 && !a.dummy && Math.abs(a.x-h.x)<=145 && Math.abs(a.y-h.y)<=72)
+          : null
+        if (execTarget) this.startExecute(p,execTarget)
+        else this.startSwing(p,dx)
       }
 
-      if (h.charging) {
+      if (!this.modern && h.charging) {
         if (p.input.heavy) h.charge=Math.min(1,h.charge+t/chargeTime)
         else this.releaseHeavy(p,dx)
       }
 
       const act=h.action
-      if (!act) {
+      if (!act && !h.guarding) {
         if (dx) h.dir=Math.sign(dx)
         h.moving=!!(dx||dy)
+      } else if (h.guarding) {
+        const threat=nearest(h,this.enemies,a=>Math.abs(a.x-h.x)<420)
+        if (threat) h.dir=Math.sign(threat.x-h.x)||h.dir
+        h.moving=false
       }
       if (h.dash) {
         const part=Math.min(t,act.duration-act.elapsed)/act.duration
@@ -546,7 +611,7 @@
           this.damage(p,a,26,true)
         }
       } else {
-        const speed=(act?.type==='flask' ? 0 : h.charging ? .38 : h.airborne ? .94 : act ? .48 : 1)*h.speed*(h.haste>0 ? 1.3 : 1)
+        const speed=(act?.type==='flask' ? 0 : h.guarding ? .16 : h.charging ? .38 : h.airborne ? .94 : act ? .44 : 1)*h.speed*(h.haste>0 ? 1.3 : 1)
         h.x+=dx*330*t*speed
         h.y+=dy*224*t*speed
         if (act?.lunge) {
@@ -573,6 +638,14 @@
         act.sent=true
         this.heavyStrike(p)
       }
+      if (act.type==='finisher' && !act.sent && h.attack>=.26) {
+        act.sent=true
+        this.finisherStrike(p)
+      }
+      if (act.type==='execute' && !act.sent && h.attack>=.26) {
+        act.sent=true
+        this.executeStrike(p,act.target)
+      }
       if (act.elapsed>=act.duration) {
         if (act.type==='flask') {
           this.heal(p,p,RIFT.flask.heal)
@@ -586,8 +659,145 @@
       }
     }
 
+    startExecute(p,a) {
+      const h=p.hero
+      h.dir=Math.sign(a.x-h.x)||h.dir
+      h.move='execute'
+      h.pursuit=0
+      h.chainTime=0
+      p.queue.attack=0
+      h.invuln=Math.max(h.invuln,.46)
+      const act=h.action={type:'execute',elapsed:0,duration:.42,sent:false,target:a,travel:.12}
+      act.lunge=clamp(a.x-h.dir*52-h.x,-130,130)
+      act.align=clamp(a.y-h.y,-55,55)
+    }
+
+    executeStrike(p,a) {
+      const h=p.hero
+      if (!a || a.hp<=0) return
+      const power=a.kind==='boss' ? Math.round(a.maxHp*.13) : Math.max(125,Math.round(a.maxHp*.55))
+      a.broken=0
+      a.poise=a.poiseMax
+      a.stun=Math.max(a.stun,.45)
+      a.react='down'
+      this.damage(p,a,power,true,'execute',true,0)
+      this.heal(p,p,this.rift ? 6 : 10)
+      p.executions++
+      this.freeze=.125/this.players.length
+      this.emit('execute',a,{dir:h.dir,target:a.kind},p)
+    }
+
+    startFinisher(p,dx) {
+      const h=p.hero, weapon=h.weapon
+      const target=nearest(h,this.enemies,a=>Math.abs(a.y-h.y)<115)
+      if (dx) h.dir=Math.sign(dx)
+      if (target) h.dir=Math.sign(target.x-h.x)||h.dir
+      h.primedFinisher=false
+      h.stage=3
+      h.move='finisher'
+      h.pursuit=0
+      h.chainTime=0
+      p.queue.attack=0
+      const speed=(p.chips.has('tempo')?1.25:1)*(p.chips.has('infinite')?1.35:1)*(h.adrenaline>0?1.35:1)
+      const baseDur=weapon==='hammer'||weapon==='rifle' ? .52 : .42
+      const duration=baseDur/speed
+      const act=h.action={type:'finisher',elapsed:0,duration,sent:false,x:h.x,y:h.y,travel:duration*.25}
+      if (weapon==='katana') {
+        act.lunge=h.dir*190
+        h.invuln=Math.max(h.invuln,.18)
+      } else if (weapon==='gauntlet' || weapon==='spear') {
+        const distance=weapon==='spear'?120:95
+        act.lunge=h.dir*(target?clamp(Math.abs(target.x-h.x)-58,0,distance):distance)
+        if (target) act.align=clamp(target.y-h.y,-32,32)
+      }
+    }
+
+    finisherStrike(p) {
+      const h=p.hero, act=h.action, move=moves[h.weapon]
+      const mult=(p.chips.has('edge')?1.25:1)*(p.role==='ronin'?1.35:1)
+      const power=Math.round(move.min*.85*mult)
+      const range={
+        blade:198,gauntlet:134,spear:340,
+        katana:Math.max(165,Math.abs(act.lunge)),pistol:556,rifle:1250,hammer:215,disc:447
+      }[h.weapon]
+      this.emit('swing',h,{dir:h.dir,stage:3,range,weapon:h.weapon,move:'finisher',charge:.65,z:h.z,name:move.name})
+      let firstHit=null
+      switch (h.weapon) {
+        case 'blade': {
+          const z=ellipse(h.x,h.y,range,98)
+          this.ring(p,z,'heavy')
+          for (const a of this.enemies) if (within(a,z)) {
+            if (!firstHit) firstHit=a
+            this.basic(p,a,power,true,'finisher')
+          }
+          break
+        }
+        case 'spear':
+        case 'rifle': {
+          const rifle=h.weapon==='rifle'
+          const end={x:h.x+h.dir*range,y:h.y}
+          this.beam(p,h,end,h.weapon)
+          if (rifle) h.recoil=-h.dir*420
+          for (const a of this.enemies) {
+            const dx=(a.x-h.x)*h.dir
+            if (dx>=-35 && dx<=range && Math.abs(a.y-h.y)<(rifle?50:66)) {
+              if (!firstHit) firstHit=a
+              this.basic(p,a,power,true,'finisher')
+            }
+          }
+          break
+        }
+        case 'katana':
+          this.beam(p,act,h,'katana')
+          for (const a of this.enemies) {
+            const dx=(a.x-act.x)*h.dir
+            if (dx>=-40 && dx<=range+55 && Math.abs(a.y-h.y)<78) {
+              if (!firstHit) firstHit=a
+              this.basic(p,a,power,true,'finisher')
+              p.delayed.push({type:'aftercut',delay:.21,target:a,power})
+            }
+          }
+          break
+        case 'hammer': {
+          const z=ellipse(h.x+h.dir*103,h.y,range,108)
+          this.ring(p,z,'heavy')
+          for (const a of this.enemies) if (within(a,z)) {
+            if (!firstHit) firstHit=a
+            this.basic(p,a,power,true,'finisher')
+            if (a.kind!=='boss' && !a.dummy && (!this.rift || a.kind!=='guard') && !(a.hyper>0)) this.stun(a,.65)
+          }
+          break
+        }
+        case 'gauntlet':
+        case 'pistol':
+        case 'disc': {
+          const target=nearest(h,this.enemies,a=>Math.hypot(a.x-h.x,a.y-h.y)<=range)
+          firstHit=target
+          const anchor=target||{x:h.x+h.dir*240,y:h.y}
+          if (h.weapon==='disc') this.beam(p,h,anchor,'disc')
+          const delay=h.weapon==='disc' ? .17 : h.weapon==='pistol' ? .065 : .095
+          for (let i=0;i<move.hits;i++) p.delayed.push({
+            type:h.weapon,delay:i*delay,x:anchor.x,y:anchor.y,dir:h.dir,power,range,last:i===move.hits-1,finisher:true
+          })
+          break
+        }
+      }
+      if (p.chips.has('blast')) {
+        const center=firstHit||{x:h.x+h.dir*Math.min(range,220)*.6,y:h.y}
+        this.area(p,center,124,71,26,'blast')
+      }
+      if (p.role==='engineer') {
+        for (const turret of this.turrets) if (turret.playerId===p.id && turret.life>0) {
+          this.fire(p,turret,'turret',turret.power,turret.range)
+        }
+      }
+    }
+
     startSwing(p,dx) {
       const h=p.hero,w=p.weapon
+      if (this.modern && !h.airborne && !h.pursuit && (h.primedFinisher || (h.chainTime>0 && h.stage===2))) {
+        return this.startFinisher(p,dx)
+      }
       if (dx) h.dir=Math.sign(dx)
       const a=nearest(h,this.enemies,a=>Math.abs(a.y-h.y)<w.width+55 && Math.abs(a.x-h.x)<w.range+105)
       if (a) h.dir=Math.sign(a.x-h.x)||h.dir
@@ -733,8 +943,8 @@
       }
     }
 
-    basic(p,a,power,last) {
-      if (!this.damage(p,a,power,last,'basic')) return
+    basic(p,a,power,last,source='basic') {
+      if (!this.damage(p,a,power,last,source)) return
       const chips=p.chips,h=p.hero
       p.hits++
       if (chips.has('charge')) h.skillCd=Math.max(0,h.skillCd-.25)
@@ -1087,16 +1297,28 @@
             const dx=(a.x-p.hero.x)*d.dir
             if (dx>=-35 && dx<=d.range && Math.abs(a.y-p.hero.y)<62) {
               this.beam(p,p.hero,a,'gauntlet')
-              this.damage(p,a,d.power,d.last)
+              if (d.finisher) this.basic(p,a,d.power,d.last,'finisher')
+              else this.damage(p,a,d.power,d.last)
             }
           }
           break
-        case 'pistol':
-          this.fire(p,p.hero,'pistol',d.power,d.range)
+        case 'pistol': {
+          const a=nearest(p.hero,this.enemies,t=>Math.hypot(t.x-p.hero.x,t.y-p.hero.y)<=d.range)
+          if (d.finisher && a) {
+            this.beam(p,p.hero,a,'pistol')
+            this.basic(p,a,d.power,d.last,'finisher')
+          } else this.fire(p,p.hero,'pistol',d.power,d.range)
           break
-        case 'disc':
-          this.area(p,d,124,79,d.power,'heavy',d.last)
+        }
+        case 'disc': {
+          const z=ellipse(d.x,d.y,124,79)
+          this.ring(p,z,'heavy')
+          for (const a of this.enemies) if (within(a,z)) {
+            if (d.finisher) this.basic(p,a,d.power,d.last,'finisher')
+            else this.damage(p,a,d.power,d.last)
+          }
           break
+        }
         case 'aftercut':
           if (d.target.hp>0) {
             this.beam(p,p.hero,d.target,'katana')
@@ -1185,11 +1407,11 @@
       return bonus
     }
 
-    damage(p,a,power,heavy=false,source='effect',forceCrit=false) {
+    damage(p,a,power,heavy=false,source='effect',forceCrit=false,poiseDmg=null) {
       if (a.invuln || a.hp<=0) return false
       const h=p.hero,chips=p.chips
       let rate=chips.has('crit') ? .35 :.1
-      if (source==='basic') {
+      if (source==='basic' || source==='finisher') {
         if (p.role==='gunner') rate+=Math.abs(a.x-h.x)>240 ? .3 :.15
         if (heavy && chips.has('edge') && chips.has('tempo')) rate=1
       }
@@ -1210,35 +1432,74 @@
       if (crit) p.crits++
       p.comboLife=2.5
       p.bestCombo=Math.max(p.bestCombo,++p.combo)
-      this.freeze=Math.max(this.freeze,(heavy||crit ? .052 :.025)/this.players.length)
-      this.emit('hit',a,{target:a.kind,amount,crit,dir},p)
+      const weight=source==='execute'?'execute':source==='parry'?'parry':source==='finisher'?'finisher':heavy?'heavy':crit?'crit':'light'
+      const freezeTable={execute:.125,parry:.105,finisher:.082,heavy:.062,crit:.052,light:.042}
+      this.freeze=Math.max(this.freeze,(freezeTable[weight]||.042)/this.players.length)
+      this.emit('hit',a,{target:a.kind,amount,crit,dir,weight,source},p)
       if (!a.hp) {
         p.kills++
         this.kills++
-        this.emit('kill',a,{target:a.kind},p)
+        this.emit('kill',a,{target:a.kind,dir},p)
         if (chips.has('harvest')) this.heal(p,p,this.rift ? RIFT.chips.harvestKill : 8)
-      } else if (a.kind==='boss') {
-        if (a.phase===1 && a.hp<=a.maxHp/2) {
-          a.phase=2
-          a.invuln=.82
-          a.attack=a.windup=a.pattern=a.stun=0
-          this.projectiles.length=0
-          this.warn(a,'quake',.98,[ellipse(a.x,a.y,216,119)],this.rift ? RIFT.damage.bossQuake : 17,h)
-          this.emit('phase',a,{phase:2},p)
-        }
-      } else if (!a.dummy) {
-        if (this.rift) {
-          if (source==='basic') {
-            if (!a.action) a.recoil=dir*(heavy?110:52)
-          } else if (heavy && a.kind!=='guard' && (!a.action || a.action.mode==='warn')) {
-            this.stun(a,.34)
-            a.recoil=dir*360
-          } else if (!a.action) {
-            a.recoil=dir*(heavy?120:52)
+      } else {
+        // Poise damage & Poise Break (破韧)
+        const pDmg=poiseDmg!=null ? poiseDmg : (source==='execute'?0:source==='finisher'?36:source==='skill'?24:heavy?28:13)
+        let justBroke=false
+        if (!a.dummy && pDmg>0 && !(a.broken>0)) {
+          a.poise=Math.max(0,a.poise-pDmg)
+          a.poiseDelay=2.6
+          if (a.poise<=0) {
+            justBroke=true
+            a.broken=a.kind==='boss' ? 2.1 : 2.8
+            a.stun=a.broken
+            a.action=null; a.windup=0; a.attack=0; a.hyper=0; a.react='down'
+            this.emit('poise_break',a,{target:a.kind,dir},p)
           }
-        } else if (!a.action || (heavy && a.action.mode==='warn' && a.kind!=='guard')) {
-          this.stun(a,heavy ? .34 :.115)
-          a.recoil=dir*(heavy?360:72)
+        }
+        if (a.kind==='boss') {
+          if (a.phase===1 && a.hp<=a.maxHp/2) {
+            a.phase=2
+            a.invuln=.82
+            a.broken=0; a.poise=a.poiseMax
+            a.attack=a.windup=a.pattern=a.stun=0
+            this.projectiles.length=0
+            this.warn(a,'quake',.98,[ellipse(a.x,a.y,216,119)],this.rift ? RIFT.damage.bossQuake : 17,h)
+            this.emit('phase',a,{phase:2},p)
+          }
+        } else if (!a.dummy && !justBroke && !(a.broken>0)) {
+          a.hitStreak=(a.streakTimer>0 ? a.hitStreak : 0)+1
+          a.streakTimer=1.05
+          if (a.hyper>0) {
+            a.recoil=dir*28
+            a.react='armor'
+          } else if (this.rift) {
+            if (source==='basic') {
+              if (!a.action) a.recoil=dir*(heavy?110:52)
+              a.react='light'
+            } else if ((heavy || source==='finisher') && a.kind!=='guard' && (!a.action || a.action.mode==='warn')) {
+              this.stun(a,.34)
+              a.recoil=dir*360
+              a.react='heavy'
+            } else if (!a.action) {
+              a.recoil=dir*(heavy?120:52)
+              a.react='light'
+            }
+          } else if (this.modern && source==='basic' && a.hitStreak>=3) {
+            // "砍二走一" rhythm: after 2 staggers, mob triggers brief hyperarmor & counter window
+            a.hyper=.72
+            a.stun=0
+            a.cooldown=Math.min(a.cooldown,.22)
+            a.recoil=dir*36
+            a.react='armor'
+          } else if (!a.action || ((heavy || source==='finisher') && a.action.mode==='warn' && a.kind!=='guard')) {
+            this.stun(a,heavy ? .34 :.125)
+            a.recoil=dir*(heavy?340:78)
+            a.react=heavy?'heavy':'light'
+            if (this.modern && source==='finisher') {
+              a.hyper=.65
+              a.cooldown=Math.min(a.cooldown,.28)
+            }
+          }
         }
       }
       if (source!=='storm' && chips.has('storm') && p.combo%8===0) {
@@ -1250,9 +1511,67 @@
       return true
     }
 
-    wound(p,amount,dir,source=null) {
+    wound(p,amount,dir,source=null,attacker=null) {
       const h=p.hero
       if (h.invuln>0 || h.hp<=0) return
+      // 1. Perfect Parry check (first ~0.18s of Guard)
+      if (this.modern && h.parryWindow>0) {
+        h.parryWindow=0
+        h.invuln=Math.max(h.invuln,.35)
+        p.parries++
+        p.comboLife=2.5
+        p.bestCombo=Math.max(p.bestCombo,++p.combo)
+        if (p.role==='ronin') {
+          h.skillCd=Math.max(0,h.skillCd-1.8)
+          h.primedFinisher=true
+          h.heavyCd=0
+        }
+        this.freeze=.105/this.players.length
+        this.emit('parry',h,{dir:-dir,source,target:attacker?.kind||null},p)
+        if (attacker && attacker.hp>0) {
+          const isShot=source && (source.endsWith(':shot') || source.endsWith(':fan'))
+          if (isShot) {
+            this.beam(p,h,attacker,'snipe')
+            this.damage(p,attacker,38,true,'parry',true,48)
+          } else {
+            if (!attacker.dummy) {
+              this.damage(p,attacker,22,true,'parry',false,76)
+              if (attacker.kind!=='boss' && !(attacker.broken>0)) this.stun(attacker,.65)
+            } else {
+              attacker.hurt=1
+              attacker.stun=.85
+              attacker.action=null; attacker.windup=0; attacker.attack=0
+            }
+          }
+        }
+        return
+      }
+      // 2. Active Guard Block (70% damage reduction, no hitstun, no combo loss)
+      if (this.modern && h.guarding) {
+        const reduced=amount>0 ? Math.max(1,Math.round(amount*.3)) : 0
+        const absorbed=Math.min(reduced,h.shield)
+        h.shield-=absorbed
+        const dealt=Math.min(h.hp,reduced-absorbed)
+        h.hp-=dealt
+        const key=source||'unknown'
+        if (dealt>0) p.taken[key]=(p.taken[key]||0)+dealt
+        h.recoil=dir*165
+        h.invuln=.24
+        this.freeze=.045/this.players.length
+        this.emit('block',h,{dir:-dir,amount:dealt,blocked:Math.max(0,amount-reduced),source:key},p)
+        if (h.hp===0) {
+          h.z=h.vz=0; h.airborne=false; h.guarding=false
+          p.killedBy=key; p.delayed.length=0
+          this.emit('down',h,{source:key})
+        }
+        return
+      }
+      // 3. Practice Parry Dummy does 0 real HP loss if missed
+      if (amount<=0 && attacker?.dummy==='parry') {
+        h.hurt=.7
+        this.emit('hit',h,{target:'hero',amount:0,absorbed:0,crit:false,dir,source:'practice',weight:'light'})
+        return
+      }
       const hadShield=h.shield>0
       const wasDrinking=h.action?.type==='flask'
       amount=Math.round(amount*(p.chips.has('armor') ? .75 :1)*(p.role==='tank' ? .7 :1)*(this.rift && p.chips.has('infinite') ? RIFT.chips.infiniteVuln :1))
@@ -1276,7 +1595,7 @@
       }
       this.freeze=.075/this.players.length
       if (wasDrinking) this.emit('flask',h,{state:'broken',flasks:h.flasks,maxFlasks:h.maxFlasks},p)
-      this.emit('hit',h,{target:'hero',amount,absorbed,crit:false,dir,source:key})
+      this.emit('hit',h,{target:'hero',amount,absorbed,crit:false,dir,source:key,weight:'heavy'})
       if (h.hp===0) {
         h.z=h.vz=0
         h.airborne=false
@@ -1322,6 +1641,13 @@
 
       const dx = h.x-a.x, dy = h.y-a.y
       const x = Math.abs(dx), y = Math.abs(dy)
+      if (a.dummy === 'parry') {
+        a.dir = Math.sign(dx) || -1
+        if (!a.cooldown && x < 185 && y < 72) {
+          this.warn(a,'cleave',.7,[rect(a.x+a.dir*62,a.y,110,66)],0,h)
+        }
+        return
+      }
       a.dir = Math.sign(dx) || a.dir
       if (a.kind === 'boss') {
         this.stationMaster(a,t,x,y,h)
@@ -1415,16 +1741,16 @@
         for (const offset of (boss ? [-.56,-.28,0,.28,.56] : [0])) {
           const vx = Math.cos(angle+offset)*(boss?436:329)
           const vy = Math.sin(angle+offset)*(boss?436:329)
-          const p = {x:a.x,y:a.y,vx,vy,amount:act.amount,source}
+          const p = {x:a.x,y:a.y,vx,vy,amount:act.amount,source,owner:a}
           this.projectiles.push(p)
           this.emit('shot',p,{vx,vy,playerId:act.targetId})
         }
       } else for (const z of act.zones) {
         this.emit('strike',z,{kind:z.kind,rx:z.rx,ry:z.ry,playerId:act.targetId})
-        for (const p of this.players) if (p.hero.z<36 && within(p.hero,z)) this.wound(p,act.amount,a.dir,source)
+        for (const p of this.players) if (p.hero.z<36 && within(p.hero,z)) this.wound(p,act.amount,a.dir,source,a)
       }
       a.action = {type:act.type,mode:'strike',elapsed:0,duration:boss ? .34 : .23,x:a.x,endX:act.endX}
-      a.cooldown = boss ? (a.phase === 2 ? .87 : 1.17) : a.kind === 'drone' ? (this.rift ? RIFT.cooldown.drone : 1.79) : 1.16
+      a.cooldown = a.dummy==='parry' ? 1.65 : boss ? (a.phase === 2 ? .87 : 1.17) : a.kind === 'drone' ? (this.rift ? RIFT.cooldown.drone : 1.79) : 1.16
     }
 
     bullets(t) {
@@ -1433,7 +1759,7 @@
         shot.x+=shot.vx*t
         shot.y+=shot.vy*t
         const victim=this.players.find(p=>p.hero.hp>0 && p.hero.z<62 && Math.abs(shot.x-p.hero.x)<28 && Math.abs(shot.y-p.hero.y)<25)
-        if (victim) this.wound(victim,shot.amount,Math.sign(shot.vx),shot.source)
+        if (victim) this.wound(victim,shot.amount,Math.sign(shot.vx),shot.source,shot.owner||null)
         else if (shot.x>-18 && shot.x<this.width+18 && shot.y>370 && shot.y<697) continue
         this.projectiles.splice(i,1)
       }

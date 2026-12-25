@@ -89,9 +89,9 @@
   const abilityColors={hack:'#36ffc6',overload:'#45eaff',iaido:'#ff4769',snipe:'#ff9c38',ram:'#6f9bff',serum:'#7dffb8',phantom:'#c584ff',minefield:'#ffca4b',royal:'#ff5894',aegis:'#679dff',heal:'#78ffab',dance:'#d390ff',barrage:'#ffb047',dice:'#ff66bb',blast:yellow,storm:yellow,singularity:'#ca70ff',mirror:'#e993ff',knife:'#ffa971',pistol:'#ffaa54',rifle:'#ffdf77',turret:'#ffdb58',slam:'#ffb249',hammer:'#ff8036',disc:'#b688ff'}
   const powerColors={blade:'#6ffff4',spear:'#42dcff',gauntlet:'#ffe746',katana:'#ff407d',
     pistol:'#ff9942',rifle:'#7deaff',hammer:'#ff8036',disc:'#b688ff'}
-  const moveColors={air:'#8bfaff',pursuit:'#83aaff',slam:'#ffb249'}
-  const colorOf=e=>moveColors[e.move]||powerColors[e.weapon]||cyan
-  const moveLabel=e=>e.name||({air:'空袭',slam:'震地坠击',pursuit:'闪步追击'})[e.move]||Battle.moves?.[e.weapon]?.name||'重击'
+  const moveColors={air:'#8bfaff',pursuit:'#83aaff',slam:'#ffb249',parry:'#ffec36',execute:'#ff3f5e',poise_break:'#ff9b38'}
+  const colorOf=e=>e.color||moveColors[e.move]||powerColors[e.weapon]||cyan
+  const moveLabel=e=>e.name||({air:'空袭',slam:'震地坠击',pursuit:'闪步追击',parry:'完美弹反',execute:'处决',poise_break:'破韧'})[e.move]||Battle.moves?.[e.weapon]?.name||'终结技'
   const clamp=x=>Math.max(0,Math.min(1,x))
   const grade={common:'#e1e9ff',rare:'#56ecff',epic:'#d098ff',legend:'#ffd155'}
   const memberColor=id=>id==='p2'?cyan:yellow
@@ -171,7 +171,7 @@
     }
     ctx.restore()
   }
-  function drawUnit(ctx,a,t,team){
+  function drawUnit(ctx,a,t,team,touch=false){
     ctx.save()
     ctx.translate(Math.round(a.x),Math.round(a.y))
     const isHero=a.kind==='hero', isBoss=a.kind==='boss'
@@ -205,9 +205,9 @@
         drawActor(ctx,a,t);ctx.restore()
       }
     }
-    if(a.move==='pursuit'||(a.move==='heavy'&&['katana','spear'].includes(a.weapon))){
+    if(a.move==='pursuit'||a.move==='execute'||((a.move==='heavy'||a.move==='finisher')&&['katana','spear'].includes(a.weapon))){
       for(let i=1;i<=2;i++){
-        ctx.save();ctx.globalAlpha=(3-i)*.12
+        ctx.save();ctx.globalAlpha=(3-i)*.14
         ctx.translate(-a.dir*26*i,0);drawActor(ctx,a,t);ctx.restore()
       }
     }
@@ -218,10 +218,21 @@
     if(a.invuln&&!a.dash&&Math.sin(t*46)<0)ctx.globalAlpha=.58
     drawActor(ctx,a,t)
     ctx.globalAlpha=1
+    if(isHero&&a.guarding){
+      const hot=a.parryWindow>0
+      const gx=a.dir*36
+      ctx.save()
+      ctx.globalCompositeOperation='lighter'
+      glow(ctx,gx,-52,hot?58:42,hot?'#ffec3690':'#48fafd66')
+      ctx.beginPath()
+      ctx.ellipse(gx,-52,hot?18:13,hot?54:46,0,a.dir>0?-1.3:Math.PI-1.3,a.dir>0?1.3:Math.PI+1.3)
+      ctx.strokeStyle=hot?yellow:cyan;ctx.lineWidth=hot?5:3;ctx.stroke()
+      ctx.restore()
+    }
     const top=-heights[a.kind]-(isHero?22:14)
     if(isHero){
       poly(ctx,[-10,top-6,10,top-6,0,top+5],'#15140e')
-      poly(ctx,[-8,top-5,8,top-5,0,top+3],memberColor(a.id))
+      poly(ctx,[-8,top-5,8,top-5,0,top+3],a.primedFinisher?yellow:memberColor(a.id))
       if(a.shield>0)ellipse(ctx,0,-52,51,69,'#8cdcffae',3)
       if(a.charging){
         const q=clamp(a.charge||0), tone=q>=1?yellow:memberColor(a.id)
@@ -233,19 +244,49 @@
         rect(ctx,-55,top-40,110,34,shade)
         text(ctx,'修复中 '+Math.floor(q*100)+'%',0,top-28,14,'#64ffc0','center')
         bar(ctx,-48,top-16,96,5,q,'#64ffc0',3)
+      }else if(a.guarding){
+        const hot=a.parryWindow>0
+        rect(ctx,-32,top-30,64,20,shade)
+        text(ctx,hot?'弹反!':'防御',0,top-20,12,hot?yellow:cyan,'center')
       }else if(team){rect(ctx,-18,top-28,36,21,shade);text(ctx,keyName(a.id),0,top-17,15,memberColor(a.id),'center',true)}
       if(a.invuln>0)ellipse(ctx,0,-4,36,11,cyan,2)
     }else if(a.dummy){
+      const isParryBot=a.dummy==='parry'
       if(!a.hurt){
-        rect(ctx,-37,top-10,74,23,shade)
-        text(ctx,'训练靶',0,top+2,14,cyan,'center')
-        rect(ctx,-32,top+11,64,2,cyan)
+        rect(ctx,-40,top-12,80,23,shade)
+        text(ctx,isParryBot?'弹反靶':'连段靶',0,top,14,isParryBot?yellow:cyan,'center')
+        rect(ctx,-35,top+9,70,2,isParryBot?yellow:cyan)
+      }
+      if(isParryBot&&a.windup){
+        const x=39,y=top+1
+        glow(ctx,x,y,28,'#ff072a98')
+        poly(ctx,[x-11,y+10,x,y-10,x+11,y+10],a.windup>.7?yellow:red)
+        text(ctx,'!',x,y+3,15,white,'center')
       }
     }else{
-      if(!isBoss)bar(ctx,-28,top,56,5,a.hp/a.maxHp,red)
-      if(a.vuln>0){
-        rect(ctx,-22,top-16,44,12,'#061a24e6')
-        text(ctx,'漏洞',0,top-10,10,'#45eaff','center')
+      if(!isBoss){
+        bar(ctx,-28,top,56,5,a.hp/a.maxHp,red)
+        if(a.poiseMax>0){
+          const pRatio=a.broken>0?0:clamp(a.poise/a.poiseMax)
+          rect(ctx,-28,top+7,56,3,'#1a202c')
+          rect(ctx,-28,top+7,56*pRatio,3,a.hyper>0?'#ff9044':'#f0c446')
+        }
+      }
+      if(a.broken>0){
+        const pulse=.75+.25*Math.sin(t*18)
+        ctx.save();ctx.globalAlpha=pulse
+        const label=touch?'点攻击 处决':'J 处决'
+        const w=label.length*13+22
+        rect(ctx,-w/2,top-30,w,22,'#2c0912f2')
+        ctx.strokeStyle=yellow;ctx.lineWidth=1.5;ctx.strokeRect(-w/2,top-30,w,22)
+        text(ctx,label,0,top-19,13,yellow,'center',true)
+        ctx.restore()
+      }else if(a.hyper>0){
+        rect(ctx,-20,top-19,40,13,'#381a08e6')
+        text(ctx,'霸体',0,top-12,10,'#ff9b44','center')
+      }else if(a.vuln>0){
+        rect(ctx,-22,top-19,44,12,'#061a24e6')
+        text(ctx,'漏洞',0,top-13,10,'#45eaff','center')
       }
       if(a.windup){
         const x=isBoss?0:39,y=isBoss?top:top+1
@@ -309,7 +350,7 @@
     const d=e.dir||1
     ctx.globalCompositeOperation='lighter'
     ctx.scale(d,1)
-    if(e.move==='slam'||e.weapon==='hammer'&&e.move==='heavy'){
+    if(e.move==='slam'||e.weapon==='hammer'&&(e.move==='heavy'||e.move==='finisher')){
       const r=(e.move==='slam'?175:144+54*q)*v
       if(e.move!=='slam')ctx.translate(84,0)
       for(let i=-4;i<=4;i++){
@@ -450,19 +491,25 @@
       this.sound=sound
       this.fx=[]
       this.time=0
-      this.shake=this.red=this.deadline=0
+      this.shake=this.shakeX=this.shakeY=this.red=this.deadline=0
       this.tip=''
       this.casts=new Map()
       this.training=new Set()
       this.comboRewarded=run.combo>=12
       this.sky=Array.from({length:124},()=>[Math.random(),Math.random(),rnd(.5,1.5)])
     }
-    particles(x,y,num,color,dir=0){
+    jolt(mag,dx=0,dy=0){
+      this.shake=Math.max(this.shake,mag)
+      this.shakeX=(this.shakeX||0)+dx*mag
+      this.shakeY=(this.shakeY||0)+dy*mag
+    }
+    particles(x,y,num,color,dir=0,material='spark'){
       for(let i=0;i<num;i++){
-        const speed=rnd(65,390),angle=rnd(0,TAU)
-        this.fx.push({type:'spark',life:rnd(.14,.46),t:0,x,y,
-          vx:Math.cos(angle)*speed+dir*85,vy:Math.sin(angle)*speed-90,
-          color:i%4===0?white:color})
+        const speed=rnd(80,material==='parry'?520:420),angle=rnd(0,TAU)
+        const shard=material==='mech'&&i%3===0
+        this.fx.push({type:'spark',life:rnd(.16,.48),t:0,x,y,shard,
+          vx:Math.cos(angle)*speed+dir*115,vy:Math.sin(angle)*speed-(material==='parry'?60:95),
+          color:shard?'#7c8ba1':i%4===0?white:color})
       }
     }
     message(title,sub,duration=2,color=yellow){
@@ -501,11 +548,44 @@
         case 'beam':{
           const cast=this.casts.get(e.playerId)
           const same=cast&&cast.weapon===e.weapon&&this.time-cast.born<.12
-          if(same&&cast.move==='heavy'&&cast.weapon==='disc'){
+          if(same&&(cast.move==='heavy'||cast.move==='finisher')&&cast.weapon==='disc'){
             cast.discX=(e.tx-e.x)*cast.dir;cast.discY=e.ty-e.y
           }else add(e.weapon==='disc' ? .3 : .18,{z:same?cast.z:0})
           break
         }
+        case 'guard_start':
+          this.sound('select',{rate:1.35})
+          this.particles(x+(e.dir||1)*26,y-52,6,yellow,e.dir||1,'parry')
+          break
+        case 'parry':
+          this.training.add('parry')
+          this.jolt(11,e.dir||1,0)
+          this.sound('parry')
+          this.particles(x+(e.dir||1)*28,y-54,28,yellow,e.dir||1,'parry')
+          add(.34,{type:'skill',rx:125,ry:62,color:yellow})
+          add(.72,{type:'caption',move:'parry',name:'完美弹反!',color:yellow,y:y-35,x:Math.max(105,Math.min((this.worldWidth||1280)-105,x))})
+          break
+        case 'block':
+          this.jolt(4.5,-(e.dir||1),0)
+          this.sound('block')
+          this.particles(x+(e.dir||1)*24,y-52,14,cyan,e.dir||1,'mech')
+          add(.48,{type:'caption',name:'格挡',color:cyan,y:y-10,x})
+          break
+        case 'poise_break':
+          this.jolt(8.5,e.dir||1,.3)
+          this.sound('break')
+          this.particles(x,y-58,24,'#ff9b38',e.dir||1,'mech')
+          add(.36,{type:'skill',rx:115,ry:56,color:'#ff9b38'})
+          add(.7,{type:'caption',move:'poise_break',name:'破韧!',color:'#ff9b38',y:y-30,x:Math.max(105,Math.min((this.worldWidth||1280)-105,x))})
+          break
+        case 'execute':
+          this.jolt(13,e.dir||1,.4)
+          this.sound('execute')
+          this.particles(x,y-58,42,red,e.dir||1,'parry')
+          this.particles(x,y-58,22,yellow,-(e.dir||1),'mech')
+          add(.42,{type:'skill',rx:155,ry:78,color:red})
+          add(.8,{type:'caption',move:'execute',name:'处决!',color:red,y:y-45,x:Math.max(105,Math.min((this.worldWidth||1280)-105,x))})
+          break
         case 'down':this.message(keyName(e.playerId)+' 倒地','继续战斗，清场后复活队友',1.65,red);break
         case 'dash':
           this.sound('dash')
@@ -527,15 +607,16 @@
           break
         case 'swing':{
           const special=!!e.move
-          const life=!special?.19:e.move==='heavy'?({disc:.68,pistol:.51,gauntlet:.36,katana:.44}[e.weapon]||.34):.28
+          const isFin=e.move==='heavy'||e.move==='finisher'
+          const life=!special?.19:isFin?({disc:.68,pistol:.51,gauntlet:.36,katana:.44}[e.weapon]||.34):.28
           const cast={...e,life,t:0,born:this.time}
           this.casts.set(e.playerId,cast)
-          this.sound(e.move==='slam'||e.move==='heavy'?'pulse':'slash')
+          this.sound(e.move==='slam'?'pulse':isFin?'finisher':'slash',{rate:e.stage===2?1.08:e.stage===3?.94:1})
           if(special||!['rifle','disc','pistol'].includes(e.weapon))this.fx.push(cast)
           if(special){
             if(e.move!=='heavy'||e.charge>=.99)this.training.add(e.move)
-            this.shake=Math.max(this.shake,e.move==='heavy'?5:3)
-            this.particles(x,y-(e.z||0)-42,15,colorOf(e),e.dir)
+            this.jolt(e.move==='slam'?8:isFin?6:3,e.move==='slam'?0:(e.dir||1),e.move==='slam'?1:0)
+            this.particles(x,y-(e.z||0)-42,isFin?20:15,colorOf(e),e.dir)
             add(.67,{type:'caption',y:y-Math.min(65,e.z||0),x:Math.max(105,Math.min((this.worldWidth||1280)-105,x))})
           }
           break
@@ -556,12 +637,15 @@
         case 'hit':{
           const hero=target==='hero'
           const Y=y-heights[target]*.54
-          if(hero&&(!this.run.team||this.run.couch||e.playerId===this.run.id))this.red=.35
-          this.shake=Math.max(this.shake,hero?8:e.crit?5:2.5)
-          this.sound('hit')
-          this.particles(x,Y,hero?15:10,hero?red:'#ffd253',e.dir)
-          add(.095,{type:'flash',y:Y})
-          add(.68,{y:y-heights[target]-(this.room==='practice'?39:23),x:x+rnd(-16,16)})
+          if(hero&&e.amount>0&&(!this.run.team||this.run.couch||e.playerId===this.run.id))this.red=.35
+          const mag=hero?8.5:e.weight==='execute'?11:e.weight==='finisher'?6.5:e.crit?5:2.8
+          this.jolt(mag,e.dir||1,e.weight==='execute'?.4:0)
+          this.sound('hit',{rate:e.weight==='execute'?.76:e.weight==='finisher'?.88:e.crit?1.16:rnd(.94,1.08)})
+          const mat=hero?'flesh':'mech'
+          const sparkCol=hero?red:e.weight==='execute'?red:e.weight==='parry'?yellow:e.weight==='finisher'?cyan:'#ffd253'
+          this.particles(x,Y,hero?16:e.weight==='execute'?26:e.weight==='finisher'?18:11,sparkCol,e.dir,mat)
+          add(.11,{type:'flash',y:Y})
+          if(e.amount>0)add(.72,{y:y-heights[target]-(this.room==='practice'?39:23),x:x+rnd(-16,16)})
           break
         }
         case 'kill':
@@ -627,16 +711,20 @@
           case 'spark':
             ctx.translate(e.vx*e.t,e.vy*e.t+455*e.t*e.t)
             ctx.rotate(Math.atan2(e.vy+910*e.t,e.vx))
-            rect(ctx,0,0,(1-p)*13+2,3,e.color)
+            if(e.shard)rect(ctx,-3,-3,6*(1-p)+2,5*(1-p)+2,e.color)
+            else rect(ctx,0,0,(1-p)*14+2,3,e.color)
             break
           case 'hit':
           case 'heal':{
             if(!this.db.damage)break
             const heal=e.type==='heal',hit=e.target==='hero'
-            const col=heal?cyan:hit?'#ff7f84':e.crit?yellow:white
+            const isExec=e.weight==='execute', isParry=e.weight==='parry', isFin=e.weight==='finisher'
+            const col=heal?cyan:hit?'#ff7f84':isExec?red:isParry?yellow:isFin?'#7deaff':e.crit?yellow:white
             ctx.shadowColor='#030815';ctx.shadowBlur=6;ctx.shadowOffsetY=2
-            const value=(heal?'+':hit?'−':'')+e.amount+(e.crit?'!':'')
-            text(ctx,value,0,-Math.sin(p*2)*45,(e.crit?38:27)*(1+.22*Math.sin(Math.min(p*9,Math.PI))),col,'center',true)
+            const prefix=isExec?'处决 ':isParry?'弹反 ':''
+            const value=prefix+(heal?'+':hit?'−':'')+e.amount+(e.crit||isExec?'!':'')
+            const baseSz=isExec?44:isParry?38:isFin?34:e.crit?36:27
+            text(ctx,value,0,-Math.sin(p*2)*48,baseSz*(1+.24*Math.sin(Math.min(p*9,Math.PI))),col,'center',true)
             break
           }
         }
@@ -789,11 +877,53 @@
       text(ctx,label,2,-75,13,used?'#8c919c':white,'center')
       ctx.restore()
     }
-    commandStrip(ctx,h,couch=false){
+    commandStrip(ctx,h,couch=false,b=null){
       const c=memberColor(h.id), left=h.id!=='p2'
       const hot=h.pursuit>0||h.dash
       const compact=this.touch&&!couch
       const riftFlask=!couch&&h.maxFlasks>0
+      const modern=b?b.modern:!this.run.team
+      if(modern&&!couch){
+        const nearBroken=b?.enemies?.some(a=>a.broken>0&&!a.dummy&&Math.abs(a.x-h.x)<=145&&Math.abs(a.y-h.y)<=72)
+        const atkLabel=nearBroken?'处决!':h.airborne?'空袭/下砸':h.primedFinisher||h.stage===2&&h.chainTime>0?'终结技':hot?'追击':'攻击'
+        const guardLabel=h.guarding?(h.parryWindow>0?'弹反!':'防御中'):'闪避/防御'
+        const keys=riftFlask?['WASD','J','K','L/空格','I','Q']:['WASD','J','K','L/空格','I']
+        const hints=[
+          ['移动',0,0,126],
+          [atkLabel,0,0,128],
+          ['跳跃',h.jumpCd,.94,104],
+          [guardLabel,h.dashCd,h.dashMax,156],
+          [skillName(h),h.skillCd,h.skillMax,140]
+        ]
+        if(riftFlask)hints.push([h.drink>0?'修复中':'修复 ×'+h.flasks,0,0,118])
+        if(compact){
+          const tips=[
+            ['跳跃',h.jumpCd],
+            [h.guarding?'防御中':'闪防',h.dashCd],
+            ['技能',h.skillCd]
+          ]
+          rect(ctx,474,661,332,37,shade)
+          tips.forEach(([label,cd],i)=>text(ctx,label+(cd?' '+cd.toFixed(1):''),530+i*110,680,17,cd?'#b7c5d9':c,'center'))
+          return
+        }
+        const widths=hints.map(a=>a[3]), gap=7
+        let x=640-(widths.reduce((s,v)=>s+v,0)+gap*(widths.length-1))/2
+        hints.forEach(([label,cd,max],i)=>{
+          const isFlask=riftFlask&&i===5
+          const emptyFlask=isFlask&&!h.flasks&&!(h.drink>0)
+          const w=widths[i], kw=i===0?54:i===3?56:29
+          const prompt=(i===1&&(nearBroken||hot||h.airborne||h.primedFinisher))||(i===3&&h.guarding)||(isFlask&&h.drink>0)
+          const progress=isFlask&&h.drink>0?h.drink:max?1-(cd||0)/max:0
+          const accent=i===1&&nearBroken?red:isFlask?'#64ffc0':i===3&&h.guarding?cyan:c
+          poly(ctx,[x,657,x+w,657,x+w,690,x+w-8,698,x,698],prompt?accent:shade)
+          rect(ctx,x+7,665,kw,24,(cd||emptyFlask)?'#495165':prompt?shade:(max||isFlask)?accent:'#d9e7ef')
+          text(ctx,keys[i],x+7+kw/2,678,i===3?12:15,(cd||emptyFlask||prompt)?white:shade,'center')
+          text(ctx,cd&&!(i===3&&h.guarding)?Math.max(.1,cd).toFixed(1)+'s':label,x+kw+(w-kw)/2+4,678,15,prompt?shade:(cd||emptyFlask)?'#bbcad8':white,'center')
+          if(max||isFlask&&h.drink>0)rect(ctx,x,696,(w-8)*clamp(progress),2,prompt?white:accent)
+          x+=w+gap
+        })
+        return
+      }
       const keys=couch&&left?['WASD','F','G','H','R','T']:riftFlask?['WASD','J','K','L','U','I','Q']:['WASD','J','K','L','U','I']
       if(couch&&!left)keys[0]='方向键'
       const heavy=h.charging?(h.charge>=1?'松开':'蓄力'):h.airborne?'下砸':couch?'重击':'蓄力重击'
@@ -866,9 +996,9 @@
       ctx.globalAlpha=1-.91*clamp((455-h.x)/83)*clamp((438-floor)/52)
       rect(ctx,28,base,332,132,'#031021e6')
       rect(ctx,28,base,3,132,tint)
-      text(ctx,'武器重击',45,base+22,15,'#abc0d4')
+      text(ctx,'三连终结技',45,base+22,15,'#abc0d4')
       text(ctx,move.name,45,base+53,24,tint)
-      text(ctx,move.cd+' 秒冷却',342,base+54,15,'#d3e3f3','right')
+      text(ctx,'第 3 段自动触发',342,base+54,14,'#d3e3f3','right')
       ctx.font='bold 16px Arial, "PingFang SC","Microsoft YaHei",sans-serif'
       if(this.helpText!==move.desc){
         this.helpText=move.desc
@@ -884,22 +1014,23 @@
       }
       this.helpRows.forEach((part,i)=>text(ctx,part,45,base+86+i*23,16,white))
       const rows=[
-        ['heavy','蓄力重击',touch?'长按重击，蓄满松开':'按住 U 0.8 秒再松开'],
-        ['pursuit','闪步追击',touch?'闪避后立即攻击':'K 后立即按 J'],
-        ['air','空袭',touch?'跳跃后攻击':'I 跳起后按 J'],
-        ['slam','震地坠击',touch?'跳跃后重击':'I 跳起后按 U']
+        ['finisher','三连终结技',touch?'连点攻击打出第三段':'连按 J 打出第三段'],
+        ['parry','精准弹反',touch?'右侧靶出招瞬间点闪防':'右侧靶出招瞬间按 L/空格'],
+        ['air','空袭',touch?'跳跃后点攻击':'K 跳起后按 J'],
+        ['slam','震地坠击',touch?'跳跃后下拉摇杆+攻击':'K 跳起后按 S+J']
       ]
       const px=920
       ctx.globalAlpha=1-.91*clamp((h.x-825)/83)*clamp((487-floor)/52)
       rect(ctx,px,base,332,179,'#031021e8')
       rect(ctx,px+329,base,3,179,cyan)
+      const doneCount=rows.filter(([id])=>this.training.has(id)).length
       text(ctx,'招式练习',px+16,base+22,18)
-      text(ctx,this.training.size===4?'全部完成':this.training.size+'  /  4',px+309,base+22,17,cyan,'right')
+      text(ctx,doneCount===4?'全部完成':doneCount+'  /  4',px+309,base+22,17,cyan,'right')
       rect(ctx,px+16,base+42,298,1,'#375068')
       rows.forEach(([id,label,hint],i)=>{
         const done=this.training.has(id)
         const y=base+61+i*31
-        const current=h.move===id||(id==='heavy'&&h.charging)
+        const current=h.move===id||(id==='parry'&&h.guarding)
         rect(ctx,px+17,y-8,16,16,done?cyan:current?yellow:'#35495d')
         if(done){
           ctx.beginPath();ctx.moveTo(px+20,y);ctx.lineTo(px+23,y+4);ctx.lineTo(px+30,y-4)
@@ -971,10 +1102,15 @@
       }
       const boss=b.enemies.find(e=>e.kind==='boss')
       if(boss){
-        poly(ctx,[415,24,865,24,865,76,851,90,429,90,415,76],shade)
+        poly(ctx,[415,24,865,24,865,80,851,94,429,94,415,80],shade)
         text(ctx,'机械站长  /  零点',435,45,17)
-        text(ctx,boss.invuln?'护盾开启':boss.phase===2?'过载  II':'阶段  I',844,45,16,'#ff8296','right')
+        text(ctx,boss.broken>0?'已破韧 · 可处决':boss.invuln?'护盾开启':boss.phase===2?'过载  II':'阶段  I',844,45,16,boss.broken>0?yellow:'#ff8296','right')
         bar(ctx,436,64,408,10,boss.hp/boss.maxHp,red,2)
+        if(boss.poiseMax>0){
+          const pr=boss.broken>0?0:clamp(boss.poise/boss.poiseMax)
+          rect(ctx,436,80,408,4,'#182130')
+          rect(ctx,436,80,408*pr,4,'#f0c446')
+        }
       }
       if(b.combo>=2){
         ctx.save()
@@ -989,7 +1125,7 @@
         if(!boss)this.message('支线完成','12 连击达成，解锁一次重抽',1.65,cyan)
       }
       }
-      this.commandStrip(ctx,h)
+      this.commandStrip(ctx,h,false,b)
       }
       if(this.nearPrompt){
         const w=this.nearPrompt.length*15+44
@@ -1073,10 +1209,17 @@
       if(!this.camInit){this.camX=targetCam;this.camInit=true}
       else this.camX+=(targetCam-this.camX)*Math.min(1,dt*8.5)
       this.shake=Math.max(0,this.shake-dt*44)
+      this.shakeX=(this.shakeX||0)*Math.exp(-26*dt)
+      this.shakeY=(this.shakeY||0)*Math.exp(-26*dt)
       this.red=Math.max(0,this.red-dt)
       this.fx=this.fx.filter(e=>(e.t+=dt)<e.life)
       ctx.save()
-      if(this.db.shake&&this.shake>0)ctx.translate(Math.round(rnd(-1,1)*this.shake),Math.round(rnd(-1,1)*this.shake))
+      if(this.db.shake&&(this.shake>0||Math.abs(this.shakeX)>.3||Math.abs(this.shakeY)>.3)){
+        ctx.translate(
+          Math.round(this.shakeX+rnd(-1,1)*this.shake*.65),
+          Math.round(this.shakeY+rnd(-1,1)*this.shake*.65)
+        )
+      }
       ctx.translate(-Math.round(this.camX),0)
       this.background(ctx,b)
       this.drawExits(ctx,b)
@@ -1106,7 +1249,7 @@
       }
       for(const a of b.enemies)beam(ctx,a)
       for(const a of b.turrets)cannon(ctx,a)
-      for(const a of actors)drawUnit(ctx,a,b.time,this.run.team)
+      for(const a of actors)drawUnit(ctx,a,b.time,this.run.team,this.touch)
       for(const p of b.projectiles)projectile(ctx,p)
       this.drawFX(ctx)
       ctx.restore()

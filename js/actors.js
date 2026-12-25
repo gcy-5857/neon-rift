@@ -910,7 +910,7 @@
     left=W; top=H; right=bottom=0;
     ink.fill(0);
     const t=time;
-    if(a.dummy)practiceTarget(a,t);
+    if(a.dummy && a.dummy!=='parry')practiceTarget(a,t);
     else switch(a.kind) {
       case 'hound': hound(a,t); break;
       case 'drone': drone(a,t); break;
@@ -923,6 +923,11 @@
     right=min(W,round(right)+2); bottom=min(H,round(bottom)+2);
     const width=right-left, height=bottom-top;
     if (!(width>0 && height>0)) return;
+    const hitFlash = a.hurt>.62;
+    const hyperRim = a.hyper>0;
+    const brokenPulse = a.broken>0 && sin(t*22)>0;
+    const guardRim = a.guarding && a.parryWindow>0;
+    const outlineCol = guardRim ? y3 : hyperRim ? flame : brokenPulse ? rose : edge;
     for(let row=top; row<bottom; row++) {
       for(let i=row*W+left; i<row*W+right; i++) {
         if (ink[i]===0 || ink[i]===1) continue;
@@ -930,17 +935,19 @@
         if (!ink[i+1]) ink[i+1]=1;
         if (!ink[i-W]) ink[i-W]=1;
         if (!ink[i+W]) ink[i+W]=1;
-        if (a.hurt>.58) ink[i]=white;
+        if (hitFlash) ink[i]=white;
       }
     }
     for(let row=top; row<bottom; row++) {
-      for(let i=row*W+left; i<row*W+right; i++) if(ink[i]===1) ink[i]=edge;
+      for(let i=row*W+left; i<row*W+right; i++) if(ink[i]===1) ink[i]=outlineCol;
     }
     const slot=nextSheet();
     if (slot.dirty) slot.pen.clearRect(...slot.dirty);
     slot.pen.putImageData(pixels,0,0,left,top,width,height);
     slot.dirty=[left,top,width,height];
     ctx.save(); ctx.imageSmoothingEnabled=false;
+    if (a.broken>0) ctx.translate(0, 7);
+    else if (a.react==='heavy' && a.hurt>.25) ctx.rotate(-a.dir*.12*a.hurt);
     ctx.scale(a.dir===-1?-2:2,2);
     ctx.drawImage(slot.canvas,left,top,width,height,left-X,top-Y,width,height);
     ctx.restore();

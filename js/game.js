@@ -31,7 +31,7 @@
   let run=db.save, page='', previous='home', battle, arena, cursor=0, choices=[], finished=0
   let duo, camp, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
   let weaponPool=null, weaponRerolls=0
-  let mapExpanded=false, entryGrace=0, doorHold=0, clearDelay=0, battleSync=null
+  let mapExpanded=false, entryGrace=0, doorHold=0, clearDelay=0, battleSync=null, slowMo=0
   const maxHp = b => Battle.maxHpFor(b?.role)
   const currentNode = () => run?.map?.rooms?.[run.map.current] || null
   const roomLabel = r => r?.map?.rooms?.[r.map.current]?.name || rooms[r?.room] || '七号站台'
@@ -53,22 +53,35 @@
   const sounds={}, played={}
   for(const name of ['slash','dash','hit','pulse','select']){
     const clip=new Audio('assets/audio/'+name+'.mp3')
-    sounds[name]=[clip,clip.cloneNode()]
+    sounds[name]=[clip,clip.cloneNode(),clip.cloneNode()]
   }
   function mix(){
     music.volume=db.music*.006*(page==='pause' ? .52 : 1)
     if(!db.music||db.muted||document.hidden) music.pause()
     else if(hasGesture&&music.paused) music.play().catch(()=>{})
   }
-  function sfx(name){
-    if(!hasGesture||db.muted||!db.fx||document.hidden) return
-    const now=performance.now()
-    if(now-played[name]<55) return
-    played[name]=now
-    const pool=sounds[name], a=pool.find(item=>item.paused)||pool[0]
-    a.volume=db.fx*.01*(name==='select' ? .6 : 1)
+  function playTone(base,vol=1,rate=1){
+    const pool=sounds[base]
+    if(!pool) return
+    const a=pool.find(item=>item.paused)||pool[0]
+    a.volume=Math.max(0,Math.min(1,db.fx*.01*vol))
+    try{a.playbackRate=rate}catch{}
     a.currentTime=0
     a.play().catch(()=>{})
+  }
+  function sfx(name,opts={}){
+    if(!hasGesture||db.muted||!db.fx||document.hidden) return
+    const now=performance.now()
+    if(now-(played[name]||0)<45) return
+    played[name]=now
+    switch(name){
+      case 'parry': playTone('select',.95,1.55); playTone('pulse',.8,1.35); return
+      case 'block': playTone('hit',.65,.72); playTone('select',.5,.95); return
+      case 'break': playTone('pulse',.95,1.25); playTone('hit',.85,.85); return
+      case 'execute': playTone('slash',1,.78); playTone('pulse',1,.92); playTone('hit',1,.72); return
+      case 'finisher': playTone('slash',.95,.86); playTone('pulse',.62,1.15); return
+      default: playTone(name,name==='select'?.6:1,opts.rate||1)
+    }
   }
   function gesture(){if(!hasGesture){hasGesture=true;mix()}}
   window.addEventListener('pointerdown',gesture)
@@ -128,6 +141,12 @@
     if(flaskBtn)flaskBtn.hidden=!(page==='battle'&&run?.contract==='rift')
     const useBtn=$('[data-touch=use]')
     if(useBtn)useBtn.hidden=true
+    const heavyBtn=$('[data-touch=heavy]')
+    if(heavyBtn)heavyBtn.hidden=page!=='coop'
+    const dashBtn=$('[data-touch=dash]')
+    if(dashBtn)dashBtn.textContent=page==='coop'?'闪避':'闪防'
+    document.body.classList.toggle('modern-touch',page==='battle'||page==='practice')
+    if(page!=='battle'&&page!=='practice')slowMo=0
     if(page==='battle'||page==='coop'||page==='practice')$('[data-touch=skill]').textContent='技能'
     const mm=$('#minimap')
     const showMap=page==='battle'&&!!run?.map
@@ -203,8 +222,13 @@
   function practice(){
     const build={...camp.build,room:'practice',chips:[],hp:maxHp(camp.build)}
     arena=new Arena($('#field'),build,db,sfx,touch)
-    battle=new Battle({...build,onEvent:e=>arena.event(e)})
-    finished=0
+    battle=new Battle({...build,onEvent:e=>{
+      arena.event(e)
+      if(e.type==='parry')slowMo=Math.max(slowMo,.24)
+      else if(e.type==='execute')slowMo=Math.max(slowMo,.32)
+      else if(e.type==='echo')slowMo=Math.max(slowMo,.2)
+    }})
+    finished=0; slowMo=0
     show('practice')
     arena.render(battle,0)
   }
@@ -224,7 +248,7 @@
         <span class="w-desc">${w.desc}</span>
         <div class="w-specs">
           <div><small>三连伤害</small><b>${w.damage.join(' / ')}</b></div>
-          <div><small>蓄力重击</small><b>${move.name} · ${move.min}–${move.max}</b></div>
+          <div><small>三连终结技</small><b>${move.name} · ${move.hits>1?move.hits+' 段':'高破韧'}</b></div>
         </div>
       </button>`
     }).join('')
@@ -313,10 +337,10 @@
       <div class="drops">${run.chips.map(id=>`<article>${tag(id)}<small>${chip(id).desc}</small></article>`).join('')}</div>
       ${sets(run.chips)}
       ${isRift?'<p class="tip rift-tip">断层规则：敌人伤害剧增且普攻无法打断，通关不自动回血，部分传说与回复芯片已收紧；进入记忆库前自动激活检查点。</p>':''}
-      <p class="supply-line">生命 ${run.hp} / ${maxHp(run)}${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　重击「${Battle.moves[run.weapon].name}」</p>
+      <p class="supply-line">生命 ${run.hp} / ${maxHp(run)}${isRift?`　·　修复剂 ${run.flasks} / ${run.maxFlasks}（Q）`:''}　·　重抽 ${run.roll} 次${run.drink?'　·　'+Camp.drinks[run.drink].name+' 生效':''}　·　终结技「${Battle.moves[run.weapon].name}」</p>
       <div class="footer"><small>${r.alias}　/　${weapon(run.weapon).name}　/　${find('skill',run.skill).name}<br>${db.wins?'含首次通关奖励　·　额外芯片 ×1':'进入记忆库前打出 12 连击，可额外重抽一次'}</small>
       ${btn('deploy','进入七号站台','go','primary')}</div>
-      <p class="mini">${touch?'摇杆移动　·　右侧按键攻击、闪避、技能'+(isRift?'和修复':'')+'　·　右上小地图可传送':'WASD 移动　J 连击　K 闪避　L 技能　U 重击　I 跳跃'+(isRift?'　Q 修复剂':'')+'　E 交互　M 小地图'}</p>`)
+      <p class="mini">${touch?'摇杆移动　·　右侧四键攻击、跳跃、闪防、技能'+(isRift?'和修复':'')+'　·　小地图可传送':'WASD 移动　J 攻击/处决　K 跳跃　L/空格 闪避/防御　I 技能'+(isRift?'　Q 修复剂':'')+'　E 交互　M 小地图'}</p>`)
   }
   function stats(rows){
     return `<div class="stats">${rows.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('')}</div>`
@@ -349,23 +373,20 @@
   function guide(){
     panel('guide','FIELD MANUAL　/　07','操作指南',`
       <div class="keys">${[
-        ['W A S D','移动','也可用方向键。上下走位，和敌人对齐再攻击。'],
-        ['J','连击','按住连续攻击，自动转向近处的敌人。第三击威力最大。'],
-        ['U','重击','轻点快攻，按住 0.8 秒蓄满后松开。每种武器的重击不同。'],
-        ['I','跳跃','腾空越过地面攻击。跳得够高还能躲避飞弹。'],
-        ['I → J','空袭','跳起接普攻，落地续按普攻直接打出第三击。'],
-        ['I → U','下砸','跳起接重击。起跳越高，砸地伤害越大。'],
-        ['K → J','追击','按 K 或空格闪避，闪避中或结束后 0.32 秒内接普攻突袭。'],
-        ['L','技能','释放你选的主动技能。冷却结束后可以再次使用。'],
+        ['W A S D','移动','也可用方向键。上下走位，和敌人对齐再出招。'],
+        ['J','攻击','连按打出三连，第三击自动释放武器终结技；靠近破韧敌人按 J 触发处决并回血。'],
+        ['K','跳跃','腾空越过地面攻击或飞弹。空中按 J 空袭，空中按 S + J 震地坠击。'],
+        ['L / 空格','闪防','推方向按为闪避（精准闪避留残影）；原地按住防御减伤 70%，受击瞬间按下触发弹反！'],
+        ['I','技能','释放该角色的专属主动技能，冷却结束后可再次使用。'],
         ['Q','修复剂','断层模式专用。消耗 1 瓶恢复 45 生命，饮用 0.9 秒内无法移动且受击中断。'],
         ['E','交互','走近补给箱、维修舱或上下通道门时按 E 使用；左右发光通道走进自动切换。'],
         ['M','小地图','展开或收起站区探索图，清空当前房间后点击已探索房间快速传送。'],
         ['Esc','菜单','单人和同屏暂停，联机查看比分。训练场按 R 重置，Esc 退出。']
       ].map(([k,title,desc])=>`<div><kbd>${k}</kbd><b>${title}</b><span>${desc}</span></div>`).join('')}</div>
-      <p class="tip"><b class="cyan">断层回声</b>　身处红色预警区时，等边框变黄再闪避。留在原地的残影会发动一次范围反击。</p>
-      <p class="mini">同屏按键依次为普攻、闪避、技能、重击、跳跃<br>1P　WASD 和 F G H R T　　 2P　方向键和 J K L U I</p>
-      <details class="move-list" open><summary>八种武器重击</summary>${weapons.map(w=>`<p><b>${w.name} · ${Battle.moves[w.id].name}</b>${Battle.moves[w.id].desc}</p>`).join('')}</details>
-      ${touch?'<p class="mini">触屏可在横屏下使用左侧摇杆与右侧技能键。</p>':''}
+      <p class="tip"><b class="cyan">节奏与破韧</b>　杂兵连吃 2 刀后会进入短暂霸体反击——砍二走一，善用弹反或终结技打空敌方黄色韧性条，靠近按 J 处决！</p>
+      <p class="mini">双人合作沿用经典五键　1P：WASD + F G H R T　　2P：方向键 + J K L U I</p>
+      <details class="move-list" open><summary>八种武器三连终结技</summary>${weapons.map(w=>`<p><b>${w.name} · ${Battle.moves[w.id].name}</b>${Battle.moves[w.id].desc}</p>`).join('')}</details>
+      ${touch?'<p class="mini">触屏右侧四键：推摇杆点「闪防」闪避，原地按住防御、受击瞬间触发弹反。</p>':''}
       <div class="footer">${btn('back','返回','back')}</div>`)
   }
   function settings(focus=0){
@@ -501,6 +522,10 @@
   }
   function handleBattleEvent(e){
     arena.event(e)
+    if(e.type==='parry') slowMo=Math.max(slowMo,.24)
+    else if(e.type==='execute') slowMo=Math.max(slowMo,.32)
+    else if(e.type==='echo') slowMo=Math.max(slowMo,.2)
+    else if(e.type==='kill'&&e.target==='boss') slowMo=Math.max(slowMo,.55)
     if(e.type==='room_clear'){
       const node=currentNode()
       if(node&&!node.cleared){
@@ -884,8 +909,11 @@
   }
   window.addEventListener('blur',pauseOnBlur)
   document.addEventListener('visibilitychange',()=>{if(document.hidden) pauseOnBlur();mix()})
-  const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
-    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',Space:'dash',KeyK:'dash',KeyL:'skill',KeyU:'heavy',KeyI:'jump',KeyQ:'flask',KeyE:'use'}
+  const soloKeys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
+    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',KeyK:'jump',KeyL:'guard',Space:'guard',KeyI:'skill',KeyQ:'flask',KeyE:'use'}
+  const coopKeys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',
+    KeyA:'left',KeyD:'right',KeyW:'up',KeyS:'down',KeyJ:'attack',Space:'dash',KeyK:'dash',KeyL:'skill',KeyU:'heavy',KeyI:'jump'}
+  const keys=soloKeys
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing) return
     gesture()
@@ -918,11 +946,12 @@
     }
     if(page==='battle'||page==='coop'||page==='practice'){
       if(page==='coop'&&duo.local)return
-      if(!keys[k])return
+      const map=page==='coop'?coopKeys:soloKeys
+      if(!map[k])return
       e.preventDefault()
       if(!e.repeat){
         held.add(k)
-        taps.add(keys[k])
+        taps.add(map[k])
       }
       return
     }
@@ -980,7 +1009,8 @@
     requestAnimationFrame(frame)
     const dt=Math.max(0,Math.min(.06,(now-last)/1000))
     last=now
-    const down=name=>+[...held].some(k=>(keys[k]||k)===name)
+    const keyMap=page==='coop'?coopKeys:soloKeys
+    const down=name=>+[...held].some(k=>(keyMap[k]||k)===name)
     if(page==='title'){
       drawTitleRain(now*.001)
       return
@@ -996,16 +1026,26 @@
       arena.render(battle,0)
       return
     }
+    const simDt=(page==='battle'||page==='practice')&&slowMo>0?dt*.28:dt
+    if(slowMo>0) slowMo=Math.max(0,slowMo-dt)
     if(page==='coop'||battle.status==='active'){
       const useTap=taps.has('use')
-      const controls={
+      const controls=page==='coop'?{
         x:down('right')-down('left')+joyX,y:down('down')-down('up')+joyY,
         attack:!!down('attack')||taps.has('attack'),dash:taps.has('dash'),skill:taps.has('skill'),
         heavy:!!down('heavy')||taps.has('heavy'),jump:taps.has('jump'),flask:taps.has('flask')
+      }:{
+        x:down('right')-down('left')+joyX,
+        y:(down('down')||taps.has('down')?1:0)-(down('up')||taps.has('up')?1:0)+joyY,
+        attack:!!down('attack')||taps.has('attack'),
+        jump:!!down('jump')||taps.has('jump'),
+        guard:!!down('guard')||!!down('dash')||taps.has('guard')||taps.has('dash'),
+        skill:taps.has('skill'),
+        flask:taps.has('flask')
       }
       taps.clear()
       if(page==='coop')return duo.tick(dt,controls)
-      battle.step(dt,controls)
+      battle.step(simDt,controls)
       if(page==='battle'&&battle.difficulty==='rift'){
         const fb=$('[data-touch=flask]')
         if(fb)fb.textContent='修复 '+battle.hero.flasks
@@ -1094,7 +1134,7 @@
       }
     }else finished+=dt
     if(page==='practice')camp.certify(arena.training)
-    arena.render(battle,dt)
+    arena.render(battle,simDt)
     if(finished>.75)endRoom()
   }
   camp=new Camp({show,panel,btn,editor,goHome:home,act,train:practice,db,persist,touch,motion,rooms,notice,getPage:()=>page})

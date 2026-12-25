@@ -77,7 +77,7 @@
           <div class="role-stats"><span>生命 <b>${r.hp}</b></span><span>移速 <b>${Math.round(r.speed*100)}%</b></span><span>闪避 <b>${Math.round(r.dashDist*100)}%</b></span></div>
           <p><b>机制</b>${r.desc}</p>
           <p><b>武器</b>${w.name}　${w.desc}</p>
-          <p><b>重击</b>${Battle.moves[w.id].name}　${Battle.moves[w.id].desc}</p>
+          <p><b>终结</b>${Battle.moves[w.id].name}　${Battle.moves[w.id].desc}</p>
           <p><b>${cd}s</b>${s.name}　${s.desc}</p>
         </div>
       </aside>

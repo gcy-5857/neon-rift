@@ -200,7 +200,7 @@
     }
     certify(trained){
       const id=this.build.weapon
-      if(this.db.mastered.includes(id)||!['heavy','slam','air','pursuit'].every(key=>trained.has(key)))return
+      if(this.db.mastered.includes(id)||!['finisher','parry','air','slam'].every(key=>trained.has(key)))return
       this.db.mastered.push(id)
       this.db.credits+=12
       this.persist()
@@ -210,9 +210,9 @@
       const move=Battle.moves[this.build.weapon]
       this.panel('arcade','ARCADE　/　07','训练街机',`
         <div class="practice-info"><b>${find('weapon',this.build.weapon).name}　/　${move.name}</b>
-        <p>按住重击 0.8 秒蓄满，松开出招。${move.desc}</p></div>
+        <p>三连末击自动释放武器终结技。${move.desc}</p></div>
         <div class="grid pair">
-          <button data-nav class="option destination" data-action="camp:train"><img src="assets/lab.jpg" alt=""><strong>自由试招 ${icon('go')}</strong><span>带当前配装进训练场。两个不还手的靶子，随意练连段。</span></button>
+          <button data-nav class="option destination" data-action="camp:train"><img src="assets/lab.jpg" alt=""><strong>自由试招 ${icon('go')}</strong><span>左侧连段靶练习连招，右侧弹反靶定时出招练习弹反。</span></button>
           <button data-nav class="option destination" data-action="camp:play"><img src="assets/rail.jpg" alt=""><strong>节拍校准 ${icon('go')}</strong><span>在光标经过靶心时按下按键，三轮最高赢得 18 信用点。</span></button>
         </div>
         <div class="footer"><small>${this.db.mastered.includes(this.build.weapon)?'本武器已完成训练':'完成四项招式练习可得 12 信用点，每种武器限一次'}　·　${this.db.mastered.length} / 8</small>${this.btn('camp:work','更改配装','sword')}</div>`)

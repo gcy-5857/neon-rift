@@ -7,7 +7,7 @@
     p2:['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyJ','KeyK','KeyL','KeyU','KeyI']
   }
   const seat=id=>id==='p1'?'1P':'2P'
-  const overNet=location.protocol==='http:'||location.protocol==='https:'
+  const overNet=/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)
   const fortune=p=>Loot.fortunes[p.fortune]||Loot.fortunes.base
   function campLoadout(saved){
     // Only carry the three public loadout choices. Drinks, chips and other
