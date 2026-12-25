@@ -271,7 +271,7 @@ body.modern-touch #touch button[data-touch=flask] {right:calc(max(4vw,env(safe-a
 /* HUD Interactive Minimap (solo exploration) */
 #minimap {
   position:absolute; z-index:3;
-  top:calc((100vh - min(100vh,56.25vw)) / 2 + min(19.5vh,11vw));
+  top:calc((100vh - min(100vh,56.25vw)) / 2 + min(21.2vh,11.9vw));
   right:calc((100vw - min(100vw,177.78vh)) / 2 + min(4.2vh,2.35vw));
   background:rgba(8,9,13,.88); border:1px solid var(--stroke-hi);
   border-top:2px solid var(--red); padding:.45rem .55rem .5rem;

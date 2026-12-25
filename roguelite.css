@@ -1,0 +1,225 @@
+/* Roguelite 6-Tier Rarity Frames, Pixel Item Slots, Lobby, Chip Draft, Merchant, Forge & Codex */
+
+/* ===================== 6-TIER RARITY ICON SLOTS ===================== */
+@keyframes rlSheen { 0% { transform:translateX(-140%) skewX(-24deg) } 40%,100% { transform:translateX(220%) skewX(-24deg) } }
+@keyframes rlRainbow {
+  0%   { border-color:#ff3b5c; box-shadow:0 0 12px rgba(255,59,92,.65), inset 0 0 8px rgba(255,235,56,.3) }
+  33%  { border-color:#ffeb38; box-shadow:0 0 14px rgba(255,235,56,.65), inset 0 0 8px rgba(69,234,255,.3) }
+  66%  { border-color:#45eaff; box-shadow:0 0 14px rgba(69,234,255,.65), inset 0 0 8px rgba(255,79,216,.3) }
+  100% { border-color:#ff3b5c; box-shadow:0 0 12px rgba(255,59,92,.65), inset 0 0 8px rgba(255,235,56,.3) }
+}
+
+.rl-slot {
+  position:relative; display:inline-flex; align-items:center; justify-content:center; flex:none;
+  width:4.4rem; height:4.4rem; padding:.3rem; overflow:hidden;
+  background:#0a0c13; border:2px solid var(--rc, #B8BEC8); border-radius:4px
+}
+.rl-slot.sm { width:3.4rem; height:3.4rem; padding:.22rem }
+.rl-slot.xs { width:2.35rem; height:2.35rem; padding:.14rem }
+.rl-slot img { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; display:block }
+.rl-pips {
+  position:absolute; left:0; right:0; bottom:1px; text-align:center;
+  font:700 .52rem/1 var(--mono); font-style:normal; letter-spacing:1px;
+  color:var(--rc, #B8BEC8); text-shadow:0 1px 3px #000; pointer-events:none
+}
+.rl-slot.xs .rl-pips { font-size:.38rem; letter-spacing:0 }
+
+/* Tier-specific visual frames */
+.rl-slot.r-common   { border-width:1.5px }
+.rl-slot.r-uncommon { border-width:2px; box-shadow:inset 0 0 0 1px rgba(75,224,138,.25) }
+.rl-slot.r-rare     { border-width:2px; box-shadow:inset 0 0 0 2px rgba(63,169,255,.35), 0 0 8px rgba(63,169,255,.25) }
+.rl-slot.r-epic     { border-width:2px; box-shadow:inset 0 0 10px rgba(178,102,255,.35), 0 0 10px rgba(178,102,255,.35) }
+.rl-slot.r-epic::before,.rl-slot.r-epic::after {
+  content:""; position:absolute; width:5px; height:5px; background:#d5a3ff; transform:rotate(45deg)
+}
+.rl-slot.r-epic::before { top:2px; left:2px }
+.rl-slot.r-epic::after  { top:2px; right:2px }
+.rl-slot.r-legend   { border-width:2px; box-shadow:inset 0 0 12px rgba(255,176,32,.4), 0 0 12px rgba(255,176,32,.45) }
+.rl-slot.r-legend::after {
+  content:""; position:absolute; inset:0; width:45%;
+  background:linear-gradient(90deg, transparent, rgba(255,248,196,.48), transparent);
+  animation:rlSheen 2.4s ease-in-out infinite; pointer-events:none
+}
+.rl-slot.r-mythic   { border-width:2.5px; animation:rlRainbow 2.2s linear infinite }
+
+/* Faction Badges */
+.rl-badge {
+  display:inline-flex; align-items:center; gap:.28rem; vertical-align:middle;
+  padding:.1rem .38rem .1rem .16rem; background:#121520; border:1px solid color-mix(in srgb, var(--fc) 50%, transparent);
+  font-size:.72rem; color:var(--fc)
+}
+.rl-badge img { width:1.15rem; height:1.15rem; image-rendering:pixelated; display:block }
+.rl-badge b { font-weight:700 }
+
+/* ===================== PANELS LAYOUT ===================== */
+.panel.rl-lobby,.panel.rl-chips,.panel.rl-merchant,.panel.rl-forge,.panel.rl-pause,.panel.rl-codex {
+  width:min(64rem,100%); padding:1.5rem 1.9rem 1.4rem
+}
+.panel .footer > div { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center }
+.btn.sm { min-height:2.1rem; padding:.25rem .85rem; font-size:.82rem }
+
+/* Lobby */
+.rl-lobby-grid { display:grid; grid-template-columns:1.15fr 1fr; gap:1.15rem; margin-top:.6rem }
+.rl-hero-preview {
+  display:flex; flex-direction:column; gap:.85rem; padding:1.05rem;
+  background:#101219; border:1px solid var(--stroke); border-top:2px solid var(--tone, var(--yellow))
+}
+.rl-hp-head { display:flex; gap:.95rem; align-items:center }
+.rl-hp-head .portrait { width:5rem; height:5rem; border:1px solid var(--tone, var(--ivory)) }
+.rl-hp-head h3 { font-size:1.55rem; margin:.12rem 0 .22rem; color:var(--ivory) }
+.rl-hp-head p { font-size:.82rem; color:#bcb6ac; line-height:1.5 }
+.rl-starter-row { display:grid; gap:.55rem }
+.rl-starter-card {
+  display:flex; gap:.75rem; align-items:center; padding:.6rem .75rem;
+  background:#0a0c12; border:1px solid var(--stroke)
+}
+.rl-starter-card small { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; font-size:.72rem }
+.rl-starter-card b { display:block; font-size:.94rem; color:var(--ivory); margin:.12rem 0 }
+.rl-starter-card span { font-size:.78rem; color:#a9a399; line-height:1.4 }
+.rl-lobby-cta { display:flex; gap:.6rem; flex-wrap:wrap; margin-top:auto }
+.rl-lobby-cta .btn { flex:1 }
+
+.rl-roster-col { display:flex; flex-direction:column; gap:.6rem }
+.rl-roster-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem }
+.rl-roster-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.55rem }
+.rl-char {
+  display:flex; align-items:center; gap:.65rem; padding:.5rem .65rem; text-align:left;
+  background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--tone);
+  transition:border-color .14s, background .14s
+}
+.rl-char .portrait { width:3rem; height:3rem }
+.rl-char strong { display:block; font-size:.96rem; color:var(--ivory) }
+.rl-char small { display:block; font-size:.74rem; color:var(--dim) }
+.rl-char.is-selected,.rl-char:hover { background:#1a1e2a; border-color:var(--ivory) }
+.rl-char.is-locked { opacity:.66 }
+.rl-char.is-locked small { color:#45eaff; font-weight:700 }
+
+/* Chip 3-Pick-1 */
+.rl-offers-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.85rem; margin-top:.9rem }
+.rl-offer-card {
+  display:flex; flex-direction:column; gap:.55rem; padding:1rem; text-align:left;
+  background:#101219; border:1px solid var(--rc, var(--stroke-hi)); border-top:3px solid var(--rc);
+  transition:transform .14s, background .14s
+}
+.rl-offer-card:hover,.rl-offer-card.active { background:#181c28; transform:translateY(-2px); border-color:var(--ivory) }
+.rl-oc-top { display:flex; align-items:flex-start; justify-content:space-between; gap:.5rem }
+.rl-oc-factions { display:flex; flex-direction:column; gap:.25rem; align-items:flex-end }
+.rl-offer-card h3 { font-size:1.08rem; color:var(--ivory) }
+.rl-offer-card p { font-size:.83rem; color:#c1bbb1; line-height:1.5; flex:1 }
+.rl-upgrade-tag,.rl-combo-tag,.rl-bond-tag,.rl-rar-tag {
+  display:inline-block; padding:.22rem .5rem; font:700 .75rem/1.2 var(--mono); background:#0a0c12; border:1px solid var(--stroke)
+}
+.rl-upgrade-tag { color:#ffb020; border-color:rgba(255,176,32,.5) }
+.rl-combo-tag   { color:#4be08a; border-color:rgba(75,224,138,.55) }
+.rl-bond-tag    { color:#45eaff; border-color:rgba(69,234,255,.5) }
+
+.rl-replace-bar { margin-top:.9rem }
+.rl-chip-strip { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.6rem }
+.rl-mini-chip {
+  display:inline-flex; align-items:center; gap:.42rem; padding:.3rem .6rem .3rem .35rem;
+  background:#121520; border:1px solid var(--rc, var(--stroke)); font-size:.78rem; color:var(--ivory)
+}
+.rl-mini-chip:hover { background:var(--ivory); color:var(--ink) }
+
+/* Merchant & Forge */
+.rl-shop-list { display:grid; grid-template-columns:repeat(2,1fr); gap:.65rem; margin-top:.8rem }
+.rl-shop-row {
+  display:flex; align-items:center; gap:.75rem; padding:.7rem .85rem;
+  background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--rc)
+}
+.rl-sr-info { flex:1; min-width:0 }
+.rl-sr-info strong { display:block; font-size:.92rem }
+.rl-sr-info small { display:block; font-size:.76rem; color:#aba59b; margin-top:.15rem }
+.rl-item-pill {
+  display:grid; place-items:center; width:3.4rem; height:3.4rem; flex:none;
+  background:#0a0c13; border:2px solid var(--rc); color:var(--rc); font:800 .95rem/1 var(--ui)
+}
+.rl-forge-grid { display:grid; grid-template-columns:1fr 1fr; gap:.95rem; margin-top:.75rem }
+.rl-forge-card {
+  display:flex; flex-direction:column; gap:.75rem; padding:1rem;
+  background:#101219; border:1px solid var(--stroke); border-top:2px solid #ff6a2b
+}
+.rl-fc-head { display:flex; gap:.8rem; align-items:center }
+.rl-fc-head h3 { font-size:1.15rem; margin:.12rem 0 }
+.rl-fc-head p { font-size:.82rem; color:#bbb5ab }
+.rl-forge-card .btn { margin-top:auto }
+
+/* Build Pause Overview */
+.rl-build-top { display:grid; grid-template-columns:1fr 1fr; gap:.85rem; margin-top:.5rem }
+.rl-b-card {
+  display:flex; gap:.85rem; align-items:center; padding:.85rem;
+  background:#101219; border:1px solid var(--stroke)
+}
+.rl-b-card b { display:block; font-size:1.05rem; margin:.15rem 0; color:var(--ivory) }
+.rl-b-card p { font-size:.82rem; color:#bcb6ac; line-height:1.45 }
+.rl-chip-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.55rem }
+.rl-chip-box {
+  display:flex; gap:.55rem; align-items:center; padding:.5rem .65rem;
+  background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--rc)
+}
+.rl-chip-box b { display:block; font-size:.86rem }
+.rl-chip-box small { display:block; font-size:.73rem; line-height:1.35 }
+.rl-synergy-cols { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:.5rem }
+.rl-bond-list,.rl-combo-list { display:grid; gap:.45rem }
+.rl-bond-row {
+  display:flex; align-items:center; gap:.55rem; padding:.42rem .65rem;
+  background:#101219; border:1px solid var(--stroke); opacity:.72
+}
+.rl-bond-row.is-on { opacity:1; border-left:2px solid var(--fc) }
+.rl-bond-row b { font:700 .9rem/1 var(--mono); color:var(--fc); min-width:1.1rem; text-align:center }
+.rl-bond-row small { font-size:.75rem; color:#cfc9bf }
+.rl-combo-row { padding:.48rem .72rem; background:#101815; border:1px solid rgba(75,224,138,.4); border-left:3px solid #4be08a }
+.rl-combo-row strong { display:block; font-size:.88rem; color:#4be08a }
+.rl-combo-row small { display:block; font-size:.75rem; color:#c8d8cf; margin-top:.12rem }
+.rl-dim { color:var(--dim) }
+
+/* Codex */
+.rl-tabs-4 { grid-template-columns:repeat(4,1fr) }
+.rl-claim-bar {
+  display:flex; align-items:center; justify-content:space-between; gap:.75rem;
+  padding:.6rem .9rem; margin-top:.75rem; background:#122019; border:1px solid #4be08a
+}
+.rl-codex-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.55rem; margin-top:.75rem; max-height:48vh; overflow:auto; padding-right:.25rem }
+.rl-cx-card {
+  display:flex; gap:.65rem; align-items:center; padding:.55rem .7rem;
+  background:#101219; border:1px solid var(--stroke)
+}
+.rl-cx-card.is-unseen { opacity:.48; filter:grayscale(.65) }
+.rl-cx-card b { display:block; font-size:.88rem }
+.rl-cx-card small { display:flex; align-items:center; gap:.35rem; font-size:.72rem; margin:.12rem 0 }
+.rl-cx-card p { font-size:.76rem; color:#b2aca2; line-height:1.38 }
+
+.rl-final-build { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; margin-top:1rem; padding:.75rem; background:#101219; border:1px solid var(--stroke) }
+
+/* Mobile Touch 4-key layout for rl-battle */
+body.rl-touch #touch button[data-touch=jump],
+body.rl-touch #touch button[data-touch=heavy] { display:none!important }
+body.rl-touch #touch button[data-touch=dash] {
+  right:calc(max(4vw,env(safe-area-inset-right)) + var(--stick) * 1.15);
+  bottom:4.5%; width:calc(var(--stick) * .9); height:calc(var(--stick) * .9);
+  color:var(--yellow); border-color:var(--yellow)
+}
+body.rl-touch #touch button[data-touch=skill] {
+  right:max(4vw,env(safe-area-inset-right));
+  bottom:calc(5% + var(--stick) * 1.1);
+  width:calc(var(--stick) * .88); height:calc(var(--stick) * .88)
+}
+body.rl-touch #touch button[data-touch=flask] {
+  right:calc(max(4vw,env(safe-area-inset-right)) + var(--stick) * 1.15);
+  bottom:calc(5% + var(--stick) * 1.05);
+  width:calc(var(--stick) * .82); height:calc(var(--stick) * .82);
+  color:#64ffc0; border-color:#64ffc0
+}
+
+@media (orientation:portrait) {
+  body.rl-touch #touch button[data-touch=dash]  { bottom:8% }
+  body.rl-touch #touch button[data-touch=skill] { bottom:calc(8% + var(--stick) * 1.14) }
+  body.rl-touch #touch button[data-touch=flask] { bottom:calc(8% + var(--stick) * 1.10) }
+}
+
+@media (max-width:740px) {
+  .rl-lobby-grid,.rl-offers-grid,.rl-shop-list,.rl-forge-grid,.rl-build-top,.rl-chip-grid,.rl-synergy-cols,.rl-codex-grid {
+    grid-template-columns:1fr
+  }
+  .rl-tabs-4 { grid-template-columns:repeat(2,1fr) }
+}

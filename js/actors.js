@@ -910,12 +910,22 @@
     left=W; top=H; right=bottom=0;
     ink.fill(0);
     const t=time;
+    // Map new roguelite enemy kinds to distinct silhouettes/loadouts
+    const kindMap = {
+      punk:       {kind:'guard', role:'gunner', weapon:'pistol'},
+      berserker:  {kind:'guard', role:'ninja',  weapon:'katana'},
+      shielder:   {kind:'guard', role:'tank',   weapon:'hammer'},
+      sniper:     {kind:'guard', role:'hacker', weapon:'rifle'},
+      eliteguard: {kind:'guard', role:'ronin',  weapon:'spear'}
+    };
+    const drawA = kindMap[a.kind] ? {...a, ...kindMap[a.kind]} : a;
     if(a.dummy && a.dummy!=='parry')practiceTarget(a,t);
     else switch(a.kind) {
       case 'hound': hound(a,t); break;
-      case 'drone': drone(a,t); break;
+      case 'drone':
+      case 'bomber': drone(a,t); break;
       case 'boss': boss(a,t); break;
-      default: runner(a,t);
+      default: runner(drawA,t);
     }
     // One-pixel keyline around the silhouette. Use a private sentinel so it
     // never spreads from an outline into a second outline.
@@ -924,10 +934,13 @@
     const width=right-left, height=bottom-top;
     if (!(width>0 && height>0)) return;
     const hitFlash = a.hurt>.62;
-    const hyperRim = a.hyper>0;
+    const hyperRim = a.hyper>0 || a.kind==='bomber';
     const brokenPulse = a.broken>0 && sin(t*22)>0;
     const guardRim = a.guarding && a.parryWindow>0;
-    const outlineCol = guardRim ? y3 : hyperRim ? flame : brokenPulse ? rose : edge;
+    const frozenRim = a.freezeT>0;
+    const fireRim = a.statuses?.fire>0;
+    const toxicRim = a.statuses?.toxic>0;
+    const outlineCol = frozenRim ? cyan : guardRim ? y3 : hyperRim ? flame : fireRim ? flame : toxicRim ? hi : brokenPulse ? rose : a.kind==='shielder' ? blue : a.kind==='sniper' ? hi : edge;
     for(let row=top; row<bottom; row++) {
       for(let i=row*W+left; i<row*W+right; i++) {
         if (ink[i]===0 || ink[i]===1) continue;
@@ -946,6 +959,7 @@
     slot.pen.putImageData(pixels,0,0,left,top,width,height);
     slot.dirty=[left,top,width,height];
     ctx.save(); ctx.imageSmoothingEnabled=false;
+    if (a.stealth>0) ctx.globalAlpha = .38;
     if (a.broken>0) ctx.translate(0, 7);
     else if (a.react==='heavy' && a.hurt>.25) ctx.rotate(-a.dir*.12*a.hurt);
     ctx.scale(a.dir===-1?-2:2,2);

@@ -8,10 +8,10 @@
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preload" href="assets/title.jpg" as="image">
   <link rel="preload" href="assets/bar.jpg" as="image">
-  <link rel="stylesheet" href="style.css?v=7">
-  <link rel="stylesheet" href="duo.css?v=7">
-  <link rel="stylesheet" href="camp.css?v=7">
-  <link rel="stylesheet" href="rpg.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="duo.css?v=8">
+  <link rel="stylesheet" href="camp.css?v=8">
+  <link rel="stylesheet" href="roguelite.css?v=8">
 </head>
 <body>
   <main id="game">
@@ -20,13 +20,13 @@
       <canvas id="field" width="1280" height="720" aria-label="战场"></canvas>
       <aside id="minimap" hidden aria-label="站区小地图"></aside>
       <div id="touch">
-        <button data-touch="use" hidden>交互</button>
-        <button data-touch="flask" hidden>修复</button>
+        <button data-touch="use" hidden>拾取</button>
+        <button data-touch="flask" hidden>道具</button>
         <button data-touch="heavy">重击</button>
         <button data-touch="jump">跳跃</button>
         <div id="stick" aria-label="移动摇杆"><i></i></div>
-        <button data-touch="dash">闪避</button>
-        <button data-touch="skill">脉冲</button>
+        <button data-touch="dash">翻滚</button>
+        <button data-touch="skill">技能</button>
         <button data-touch="attack">攻击</button>
       </div>
     </section>
@@ -35,21 +35,19 @@
     <div id="notice" aria-live="polite"></div>
     <noscript>请开启 JavaScript 以运行游戏。</noscript>
   </main>
-  <script src="js/combat.js?v=7"></script>
-  <script src="js/loot.js?v=7"></script>
-  <script src="js/map.js?v=7"></script>
-  <script src="js/rpg.js?v=7"></script>
-  <script src="js/world.js?v=7"></script>
-  <script src="js/story.js?v=7"></script>
-  <script src="js/casual.js?v=7"></script>
-  <script src="js/room.js?v=7"></script>
-  <script src="js/actors.js?v=7"></script>
-  <script src="js/icons.js?v=7"></script>
-  <script src="js/arena.js?v=7"></script>
-  <script src="js/loadout.js?v=7"></script>
-  <script src="js/duo.js?v=7"></script>
-  <script src="js/camp.js?v=7"></script>
-  <script src="js/rpg-ui.js?v=7"></script>
-  <script src="js/game.js?v=7"></script>
+  <script src="js/combat.js?v=8"></script>
+  <script src="js/loot.js?v=8"></script>
+  <script src="js/map.js?v=8"></script>
+  <script src="js/roguelite.js?v=8"></script>
+  <script src="js/item-icons.js?v=8"></script>
+  <script src="js/room.js?v=8"></script>
+  <script src="js/actors.js?v=8"></script>
+  <script src="js/icons.js?v=8"></script>
+  <script src="js/arena.js?v=8"></script>
+  <script src="js/loadout.js?v=8"></script>
+  <script src="js/duo.js?v=8"></script>
+  <script src="js/camp.js?v=8"></script>
+  <script src="js/roguelite-ui.js?v=8"></script>
+  <script src="js/game.js?v=8"></script>
 </body>
 </html>

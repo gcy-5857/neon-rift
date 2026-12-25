@@ -181,5 +181,19 @@
     }
   }
 
-  globalThis.StationMap = {generate, exitPositions, entrySpawn, propPosition, progress, DIRS, TEMPLATES}
+  function checkExitTrigger(room, hero) {
+    if (!room?.exits || !hero) return null
+    const posMap = exitPositions(room)
+    const W = room.width || 2240
+    for (const dir of Object.keys(room.exits)) {
+      const pos = posMap[dir]
+      if (!pos) continue
+      if (dir === 'W' && hero.x <= 118 && Math.abs(hero.y - pos.y) <= pos.ry) return 'W'
+      if (dir === 'E' && hero.x >= W - 118 && Math.abs(hero.y - pos.y) <= pos.ry) return 'E'
+      if ((dir === 'N' || dir === 'S') && Math.abs(hero.x - pos.x) <= pos.rx && Math.abs(hero.y - pos.y) <= pos.ry) return dir
+    }
+    return null
+  }
+
+  globalThis.StationMap = {generate, exitPositions, entrySpawn, propPosition, progress, checkExitTrigger, DIRS, TEMPLATES}
 })()
