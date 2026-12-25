@@ -1,0 +1,168 @@
+/* Matte Tactical Editorial styles for Open-World ARPG, 22-Chapter Storyline,
+   Visual-Novel Dialogue, N54 News, 7-District Metro Map, Shops, Inventory & Casual Games */
+
+/* Portrait helpers (8 playable heroes + 8 story NPCs) */
+.npc-portrait {
+  display:block; width:100%; height:100%; aspect-ratio:1/1;
+  background:#0a0b10 url(assets/npc-portraits.jpg) 0 0 / 400% 200% no-repeat;
+  border:1px solid var(--stroke-hi)
+}
+
+/* Story Timeline */
+.panel.story-timeline,.panel.rpg-bag,.panel.rpg-shop,.panel.rpg-metro,.panel.story-news,.panel.rpg-casual {
+  width:min(64rem,100%); padding:1.55rem 2rem 1.45rem
+}
+.story-meta { display:flex; align-items:center; justify-content:space-between; gap:.85rem; flex-wrap:wrap; margin-bottom:.95rem }
+.bond-strip { display:flex; gap:.75rem; flex-wrap:wrap; font-size:.8rem; color:#d2ccc2 }
+.bond-strip span { display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .58rem; background:#12141c; border:1px solid var(--stroke) }
+.bond-strip i { width:7px; height:7px; display:inline-block }
+.story-quick { display:flex; gap:.5rem; flex-wrap:wrap }
+.story-quick .btn { min-height:2.2rem; padding:.3rem .85rem; font-size:.8rem }
+.story-tabs { margin-bottom:.9rem }
+.story-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.75rem; margin-top:.6rem }
+.story-card {
+  display:flex; flex-direction:column; gap:.4rem; padding:.95rem 1.05rem;
+  background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--stroke-hi)
+}
+.story-card.is-done { border-left-color:#64ffc0 }
+.story-card.is-locked { opacity:.56 }
+.sc-top,.sc-foot { display:flex; align-items:center; justify-content:space-between; gap:.5rem }
+.sc-time { font:600 .72rem/1 var(--mono); color:var(--dim); letter-spacing:.08em }
+.sc-badge { font:700 .72rem/1 var(--mono); letter-spacing:.06em }
+.story-card h3 { font-size:1.05rem; color:var(--ivory) }
+.story-card p { font-size:.84rem; color:#b9b3a8; line-height:1.5; flex:1 }
+.sc-foot { margin-top:.35rem; padding-top:.55rem; border-top:1px solid var(--stroke) }
+.sc-foot .btn { min-height:2.1rem; padding:.25rem .9rem; font-size:.82rem }
+
+/* Visual-Novel Dialogue Overlay */
+.dlg-backdrop {
+  position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center;
+  padding:2.5vh 3.5vw 4.2vh; background:#07080b var(--stage) center / cover no-repeat
+}
+.dlg-stage-tint {
+  position:absolute; inset:0;
+  background:linear-gradient(180deg, rgba(7,8,12,.38) 0%, rgba(7,8,12,.68) 58%, rgba(6,7,10,.95) 100%)
+}
+.dlg-box {
+  position:relative; z-index:2; width:min(58rem,100%); background:#0b0d13f4;
+  border:1px solid var(--stroke-hi); border-top:2px solid var(--red);
+  padding:1.3rem 1.65rem 1.25rem; box-shadow:0 24px 64px rgba(0,0,0,.85); animation:rise .16s ease-out
+}
+.dlg-head { display:flex; align-items:center; gap:1rem; margin-bottom:.85rem; padding-bottom:.7rem; border-bottom:1px solid var(--stroke) }
+.dlg-avatar { width:4.6rem; height:4.6rem; flex:none; border:1px solid var(--tone, var(--ivory)); box-shadow:0 0 0 1px rgba(0,0,0,.6) }
+.dlg-avatar .portrait,.dlg-avatar .npc-portrait { width:100%; height:100% }
+.dlg-speaker { flex:1 }
+.dlg-speaker small { display:block; font:700 .72rem/1.2 var(--mono); letter-spacing:.12em; margin-bottom:.25rem }
+.dlg-speaker h2 { margin:0; font-size:1.45rem }
+.dlg-text { font-size:1.05rem; line-height:1.85; color:#ebe6dc; min-height:3.6em; letter-spacing:.02em }
+.dlg-next-row { display:flex; align-items:center; justify-content:space-between; margin-top:1rem; padding-top:.75rem; border-top:1px solid var(--stroke) }
+.dlg-choices { display:grid; gap:.55rem; margin-top:.95rem; padding-top:.8rem; border-top:1px solid var(--stroke) }
+.dlg-choice {
+  text-align:left; padding:.75rem 1rem; background:#141722; border:1px solid var(--stroke-hi);
+  border-left:3px solid var(--yellow); transition:background .14s, border-color .14s
+}
+.dlg-choice:hover,.dlg-choice.active { background:var(--ivory); color:var(--ink); border-color:var(--ivory) }
+.dlg-choice strong { display:block; font-size:.94rem; line-height:1.4 }
+.dlg-choice small { display:block; font-size:.78rem; margin-top:.2rem; color:var(--dim) }
+.dlg-choice:hover small,.dlg-choice.active small { color:rgba(9,10,14,.68) }
+
+/* N54 News Feed */
+.news-list { display:grid; gap:.65rem; margin-top:.9rem }
+.news-item { padding:.85rem 1.05rem; background:#101219; border:1px solid var(--stroke); border-left:3px solid var(--tone, var(--red)) }
+.news-meta { display:flex; align-items:center; justify-content:space-between; margin-bottom:.35rem; font:700 .74rem/1 var(--mono); letter-spacing:.08em }
+.news-meta b { color:var(--tone, var(--yellow)) }
+.news-meta span { color:var(--dim) }
+.news-item p { font-size:.93rem; line-height:1.65; color:#dfd9ce }
+
+/* Metro World Map */
+.metro-board {
+  position:relative; height:min(34vh,17rem); margin:.8rem 0;
+  background:radial-gradient(circle at 22% 45%, rgba(240,196,70,.12), transparent 45%),
+             radial-gradient(circle at 82% 45%, rgba(230,57,76,.14), transparent 45%),
+             repeating-linear-gradient(90deg, rgba(242,237,228,.04) 0 1px, transparent 1px 44px),
+             repeating-linear-gradient(0deg, rgba(242,237,228,.04) 0 1px, transparent 1px 44px),
+             #090b10;
+  border:1px solid var(--stroke-hi)
+}
+.metro-pin {
+  position:absolute; left:var(--x); top:var(--y); transform:translate(-50%,-50%);
+  display:flex; flex-direction:column; align-items:center; gap:.16rem;
+  padding:.35rem .6rem; background:#10121ae8; border:1px solid var(--tone, var(--ivory));
+  min-width:6.2rem; transition:transform .14s, background .14s
+}
+.metro-pin:hover:not(:disabled) { transform:translate(-50%,-50%) scale(1.07); background:var(--ivory); color:var(--ink) }
+.metro-pin.is-here { box-shadow:0 0 0 2px var(--red); background:#1d202d }
+.metro-pin.is-locked { opacity:.42; border-style:dashed }
+.mp-dot { width:8px; height:8px; background:var(--tone, var(--yellow)) }
+.metro-pin strong { font-size:.78rem; white-space:nowrap }
+.metro-pin small { font:600 .64rem/1 var(--mono); color:var(--dim) }
+.metro-pin:hover:not(:disabled) small { color:rgba(9,10,14,.68) }
+.metro-list,.zone-list,.inv-list { display:grid; gap:.55rem; margin-top:.7rem }
+.ml-row,.zl-card,.inv-row {
+  display:flex; align-items:center; justify-content:space-between; gap:.8rem;
+  padding:.72rem .95rem; background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--tone, var(--stroke-hi))
+}
+.ml-row.is-locked { opacity:.52 }
+.ml-row b,.zl-card strong,.inv-row strong { display:block; font-size:.94rem; color:var(--ivory) }
+.ml-row small,.zl-card small,.inv-row small { display:block; font-size:.78rem; color:#aba59b; margin-top:.18rem }
+.zl-card.is-here { border-color:var(--ivory); border-left-color:var(--red) }
+.zl-tag { font:700 .74rem/1 var(--mono); color:var(--yellow); padding:.28rem .5rem; border:1px solid rgba(240,196,70,.4) }
+.inv-acts { display:flex; gap:.45rem; flex:none; flex-wrap:wrap }
+.inv-row .btn,.ml-row .btn,.zl-card .btn { min-height:2.15rem; padding:.25rem .85rem; font-size:.82rem; flex:none }
+
+/* Inventory, Pills, Materials & Bucket List */
+.bag-hero-row { display:grid; grid-template-columns:1.25fr 1fr; gap:.9rem; margin:.75rem 0 }
+.bag-roles { padding:.85rem 1rem; background:#101219; border:1px solid var(--stroke); display:flex; flex-direction:column; gap:.55rem }
+.role-pills,.chip-pills,.shop-nav { display:flex; gap:.42rem; flex-wrap:wrap }
+.pill {
+  padding:.32rem .68rem; font-size:.78rem; background:#141722; border:1px solid var(--stroke);
+  color:#d6d0c5; transition:background .12s, color .12s, border-color .12s
+}
+.pill:hover,.pill.active { background:var(--ivory); color:var(--ink); border-color:var(--ivory); font-weight:700 }
+.bag-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:.45rem }
+.bag-stats>div { padding:.5rem .65rem; background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--ivory) }
+.bag-stats b { display:block; font:700 1.05rem/1.3 var(--mono); margin-top:.12rem }
+.equip-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.55rem; margin:.65rem 0 }
+.eq-slot { padding:.65rem .8rem; background:#101219; border:1px solid var(--stroke) }
+.eq-slot b { display:block; font-size:.88rem; margin-top:.2rem; color:var(--ivory) }
+.mat-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:.55rem; margin-top:.5rem }
+.mat-card { padding:.7rem .85rem; background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--tone, var(--cyan)) }
+.mat-card b { font-size:.86rem; color:var(--tone, var(--ivory)) }
+.mat-card strong { float:right; font:700 .95rem/1 var(--mono); color:var(--ivory) }
+.mat-card small { display:block; margin-top:.32rem; font-size:.74rem }
+.bucket-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:.45rem; margin-top:.5rem }
+.bucket-item { display:flex; align-items:center; gap:.55rem; padding:.45rem .65rem; background:#101219; border:1px solid var(--stroke); font-size:.82rem; color:#aba59b }
+.bucket-item span { font:700 .72rem/1 var(--mono); color:var(--dim) }
+.bucket-item.is-done { border-color:rgba(100,255,192,.35); color:#e6fff5 }
+.bucket-item.is-done p { text-decoration:line-through; color:#64ffc0 }
+
+/* Shops & Casual Mini-Games */
+.shop-quote { display:flex; align-items:center; gap:.9rem; padding:.75rem 1rem; margin-bottom:.85rem; background:#101219; border:1px solid var(--stroke); border-left:2px solid var(--yellow) }
+.shop-quote .portrait,.shop-quote .npc-portrait { width:3.6rem; height:3.6rem; flex:none }
+.shop-quote p { font-size:.88rem; line-height:1.6; color:#d8d2c7 }
+.casino-bets { display:grid; gap:.55rem; margin:.85rem 0 }
+.cb-row { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; padding:.65rem .9rem; background:#101219; border:1px solid var(--stroke) }
+.cb-row b { min-width:5.8rem; font:700 .86rem/1 var(--mono); color:var(--yellow) }
+.cb-row .btn { min-height:2.2rem; padding:.25rem .85rem; font-size:.82rem }
+.bj-table { display:grid; grid-template-columns:1fr 1fr; gap:.8rem; margin:.9rem 0 }
+.bj-table>div { padding:.85rem 1rem; background:#101219; border:1px solid var(--stroke) }
+.bj-cards { display:flex; gap:.45rem; flex-wrap:wrap; margin-top:.55rem }
+.bj-cards span { padding:.45rem .68rem; background:#1a1d28; border:1px solid var(--stroke-hi); font:700 1.05rem/1 var(--mono); color:var(--ivory) }
+#fish-goal,#fish-needle { position:absolute; transform:translateX(-50%) }
+#fish-goal { height:100%; width:26%; background:rgba(100,255,192,.26); border-inline:1px solid #64ffc0 }
+#fish-goal:before { content:""; position:absolute; left:33%; right:33%; inset-block:0; background:var(--yellow) }
+#fish-needle { top:-10%; height:120%; width:3px; background:var(--ivory) }
+.ending-card { padding:1.1rem 1.3rem; background:#101219; border:1px solid var(--stroke-hi); border-left:3px solid var(--red); margin-bottom:.9rem }
+
+/* Ember Bar quick RPG strip */
+.camp-rpg-bar { display:flex; gap:.42rem; align-items:center; flex-wrap:wrap }
+
+/* Mobile Portrait Adjustments */
+@media (max-width:680px) {
+  .story-grid,.bag-hero-row,.equip-grid,.mat-grid,.bucket-grid,.bj-table { grid-template-columns:1fr }
+  .dlg-avatar { width:3.5rem; height:3.5rem }
+  .dlg-text { font-size:.94rem }
+  .metro-board { height:14rem }
+  .metro-pin { min-width:4.8rem; padding:.24rem .38rem }
+  .metro-pin strong { font-size:.68rem }
+}

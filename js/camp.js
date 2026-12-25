@@ -77,7 +77,11 @@
           </button>
           <div class="camp-loc"><small>EMBER // 07</small><h1>余烬酒吧</h1></div>
         </header>
-        <div class="camp-actions"><button data-action="camp:bar" class="wallet" title="酒吧信用点"><small>信用点</small><b>${this.db.credits}</b></button>
+        <div class="camp-actions"><button data-action="rpg:timeline" title="故事时间轴"><span>剧情</span></button>
+          <button data-action="rpg:world:ember_plaza" title="自由探索大地图"><span>大地图</span></button>
+          <button data-action="rpg:bag:loadout" title="永久背包与装备"><span>背包</span></button>
+          <button data-action="rpg:shop:workshop" title="六家城区商店"><span>商店</span></button>
+          <button data-action="camp:bar" class="wallet" title="酒吧信用点"><small>信用点</small><b>${this.db.credits}</b></button>
           <button data-action="archive" title="行动档案" aria-label="行动档案"><span>档案</span></button>
           <button data-action="guide" title="操作指南" aria-label="操作指南"><span>招式</span></button>
         </div>

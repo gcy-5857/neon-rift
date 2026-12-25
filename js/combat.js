@@ -175,9 +175,11 @@
     const maxFlasks = rift ? (config.maxFlasks ?? RIFT.flask.max) : 0
     const flasks = rift ? clamp(config.flasks ?? RIFT.flask.start, 0, maxFlasks) : 0
     const hero = Object.assign(actor('hero',224+index*55,party?473+index*108:540),{
-      id,name,role:role.id,weapon:weapon.id,skill:skill.id,maxHp,hp:clamp(config.hp??maxHp,0,maxHp),
-      speed:role.speed,dashDist:role.dashDist,adrenaline:0,haste:0,
-      stage:0,chainTime:0,shield:0,skillCd:0,skillMax,dashCd:0,dashMax,
+      id,name,role:role.id,weapon:weapon.id,skill:skill.id,maxHp:config.rpgStats?.maxHp||maxHp,hp:clamp(config.hp??(config.rpgStats?.maxHp||maxHp),0,config.rpgStats?.maxHp||maxHp),
+      speed:role.speed*(config.rpgStats?.speedScale||1),dashDist:role.dashDist*(config.rpgStats?.dashScale||1),adrenaline:0,haste:0,
+      atkScale:config.rpgStats?.atkScale||1,defScale:config.rpgStats?.defScale||1,
+      critBonus:config.rpgStats?.critBonus||0,poiseScale:config.rpgStats?.poiseScale||1,
+      stage:0,chainTime:0,shield:0,skillCd:0,skillMax:skillMax*(config.rpgStats?.cdScale||1),dashCd:0,dashMax,
       guarding:false,parryWindow:0,parryCd:0,primedFinisher:false,
       z:0,vz:0,airborne:false,airUsed:false,jumpCd:0,charge:0,charging:false,
       heavyCd:0,heavyMax:moves[weapon.id].cd,move:'',pursuit:0,flasks,maxFlasks,drink:0
@@ -217,7 +219,7 @@
     static roleSkills = roleSkills
 
     constructor(options={}) {
-      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal',width=1280,customWave=null,elite=false,explore=false,spawnX=null,spawnY=null,spawnDir=null,modern} = options
+      const {room='gate',seed=Date.now(),onEvent=()=>{},players,difficulty='normal',width=1280,customWave=null,elite=false,explore=false,spawnX=null,spawnY=null,spawnDir=null,modern,bossKind='zero',crates=null,rpgTier=1,forgaveRedheart=true} = options
       this.room = Object.hasOwn(rooms,room) ? room : 'gate'
       this.difficulty = difficulty==='rift' ? 'rift' : 'normal'
       this.rift = this.difficulty==='rift'
@@ -225,6 +227,10 @@
       this.width = Math.max(1280, width || 1280)
       this.explore = !!explore
       this.elite = !!elite
+      this.bossKind = bossKind || 'zero'
+      this.rpgTier = Math.max(1, rpgTier || 1)
+      this.forgaveRedheart = forgaveRedheart !== false
+      this.crates = Array.isArray(crates) ? crates.map((c,i)=>({id:i,x:c.x,y:c.y,hp:1,broken:false})) : []
       this.customWave = Array.isArray(customWave) ? customWave : null
       this.roomCleared = false
       this.players = (players?.length ? players : [options]).map((cfg,i)=>makePlayer(cfg,i,players?.length>1,this.rift))
@@ -301,20 +307,50 @@
       const front = this.width > 1280
         ? clamp(center + side * 460, 220, this.width - 220)
         : half - side * 58
-      this.enemies = wave.map((id,i)=>{
+      this.enemies = []
+      const tierScale = 1 + (this.rpgTier - 1) * .22
+      for (let i = 0; i < wave.length; i++) {
+        const id = wave[i]
         const kind = id==='?' ? (this.random()<.5?'hound':'guard') : id
         const x = front + side*(i*span+this.random()*68)
         const y = lanes[(i+offset)%4]+this.random()*36-18
         const bossX = this.width > 1280 ? Math.round(this.width * .74) : 985
+        if (kind==='boss' && this.bossKind==='twins') {
+          for (let k = 0; k < 2; k++) {
+            const twin = actor('boss', bossX - 120 + k*240, 495 + k*70, this.rift)
+            twin.bossKind = 'twins'
+            twin.bossName = k ? '镜面双子 · 右' : '镜面双子 · 左'
+            twin.hp = twin.maxHp = Math.round(1150 * (this.rift ? 1.35 : 1) * (1 + .65*(this.players.length-1)))
+            twin.poise = twin.poiseMax = 110
+            twin.dir = Math.sign(center - twin.x) || -1
+            twin.cooldown = .55 + k * .5
+            limit(twin, this.width)
+            this.enemies.push(twin)
+          }
+          continue
+        }
         const a = kind==='boss'?actor(kind,bossX,527,this.rift):actor(kind,x,y,this.rift)
-        if (Math.abs(center-a.x)<280) a.x+=320*side
-        limit(a,this.width)
-        const eliteScale = this.elite && kind!=='boss' ? 1.25 : 1
-        a.hp = a.maxHp = Math.round(a.hp*(1 + .78*(this.players.length-1))*eliteScale)
+        if (kind==='boss') {
+          a.bossKind = this.bossKind
+          const cfg = {
+            zero:        {name:'机械站长 · 零点', hp:a.hp, poise:160},
+            hummingbird: {name:'蜂鸟 · 赛博精神病', hp:1850, poise:115},
+            blackwall:   {name:'黑墙守卫 · 热风', hp:2150, poise:150},
+            smasher:     {name:'亚当重锤', hp:2800, poise:220}
+          }[this.bossKind] || {name:'机械站长 · 零点', hp:a.hp, poise:160}
+          a.bossName = cfg.name
+          a.hp = a.maxHp = Math.round((this.bossKind==='zero' ? a.hp : cfg.hp*(this.rift?1.35:1)) * (1 + .78*(this.players.length-1)))
+          a.poise = a.poiseMax = Math.round(cfg.poise * (this.rift ? 1.2 : 1))
+        } else {
+          if (Math.abs(center-a.x)<280) a.x+=320*side
+          limit(a,this.width)
+          const eliteScale = this.elite ? 1.25 : 1
+          a.hp = a.maxHp = Math.round(a.hp*(1 + .78*(this.players.length-1))*eliteScale*tierScale)
+        }
         a.dir = Math.sign(center - a.x) || -side
         a.cooldown = .55+.23*i
-        return a
-      })
+        this.enemies.push(a)
+      }
       this.waveStart = true
     }
 
@@ -907,10 +943,76 @@
       }
     }
 
+    swapWeapon(weaponId) {
+      const w = weapons.find(x => x.id === weaponId)
+      if (!w || !this.players[0]) return false
+      const p = this.players[0], h = p.hero
+      p.weapon = w
+      h.weapon = w.id
+      h.heavyMax = moves[w.id].cd
+      h.stage = 0; h.chainTime = 0
+      this.emit('swap', h, {weapon: w.id, name: w.name}, p)
+      return true
+    }
+
+    useItem(itemId) {
+      const p = this.players[0]
+      if (!p || p.hero.hp <= 0 || this.status !== 'active') return false
+      const h = p.hero
+      if (itemId === 'stim') {
+        if (h.hp >= h.maxHp) return false
+        this.heal(p, p, Math.round(h.maxHp * .45))
+        this.emit('flask', h, {state:'done', flasks:h.flasks, maxFlasks:h.maxFlasks}, p)
+        return true
+      }
+      if (itemId === 'adreno') {
+        h.adrenaline = Math.max(h.adrenaline, 12)
+        h.haste = Math.max(h.haste, 12)
+        this.shield(p, 18)
+        this.ring(p, ellipse(h.x, h.y, 130, 72), 'serum')
+        return true
+      }
+      if (itemId === 'emp') {
+        this.projectiles.length = 0
+        const z = ellipse(h.x, h.y, 310, 155)
+        this.ring(p, z, 'hack')
+        for (const a of this.enemies) if (a.hp > 0 && within(a, z)) {
+          this.damage(p, a, 70, true, 'skill', false, 65)
+          if (a.kind !== 'boss' && !(a.broken > 0)) this.stun(a, 1.1)
+        }
+        return true
+      }
+      if (itemId === 'antidote') {
+        h.stun = 0
+        h.haste = Math.max(h.haste, 5)
+        this.shield(p, 40)
+        this.ring(p, ellipse(h.x, h.y, 110, 62), 'aegis')
+        return true
+      }
+      if (itemId === 'ramen') {
+        this.heal(p, p, 40)
+        h.adrenaline = Math.max(h.adrenaline, 15)
+        return true
+      }
+      return false
+    }
+
+    smashCrates(h, range) {
+      if (!this.crates.length) return
+      for (const c of this.crates) {
+        if (c.broken) continue
+        if (Math.abs(c.x - h.x) <= range + 55 && Math.abs(c.y - h.y) <= 72) {
+          c.broken = true
+          this.emit('crate_break', c, {id: c.id, dir: h.dir}, this.players[0])
+        }
+      }
+    }
+
     swing(p) {
       const h=p.hero,w=p.weapon
       const last=h.stage===3
       const range=w.range+(h.move?45:last?(w.id==='katana'?75:20):0)
+      this.smashCrates(h, range)
       const width=w.width+(h.move?20:last && w.id==='blade'?30:0)
       const base=h.move?Math.max(39,w.damage[1]*1.6):w.damage[h.stage-1]
       const power=base*(p.chips.has('edge')?1.25:1)*(last && p.role==='ronin'?1.35:1)
@@ -1410,13 +1512,14 @@
     damage(p,a,power,heavy=false,source='effect',forceCrit=false,poiseDmg=null) {
       if (a.invuln || a.hp<=0) return false
       const h=p.hero,chips=p.chips
-      let rate=chips.has('crit') ? .35 :.1
+      let rate=(chips.has('crit') ? .35 :.1) + (h.critBonus||0)
       if (source==='basic' || source==='finisher') {
         if (p.role==='gunner') rate+=Math.abs(a.x-h.x)>240 ? .3 :.15
         if (heavy && chips.has('edge') && chips.has('tempo')) rate=1
       }
       const backstab=p.role==='ninja' && (h.x-a.x)*a.dir<0
       const crit=forceCrit || backstab || this.random()<rate
+      if (h.atkScale && h.atkScale!==1) power*=h.atkScale
       if (a.vuln>0) power*=1.25
       if (h.adrenaline>0) power*=1.25
       if (p.role==='hacker' && source==='skill') a.vuln=Math.max(a.vuln||0,4)
@@ -1443,7 +1546,8 @@
         if (chips.has('harvest')) this.heal(p,p,this.rift ? RIFT.chips.harvestKill : 8)
       } else {
         // Poise damage & Poise Break (破韧)
-        const pDmg=poiseDmg!=null ? poiseDmg : (source==='execute'?0:source==='finisher'?36:source==='skill'?24:heavy?28:13)
+        const rawPoise=poiseDmg!=null ? poiseDmg : (source==='execute'?0:source==='finisher'?36:source==='skill'?24:heavy?28:13)
+        const pDmg=Math.round(rawPoise*(h.poiseScale||1))
         let justBroke=false
         if (!a.dummy && pDmg>0 && !(a.broken>0)) {
           a.poise=Math.max(0,a.poise-pDmg)
@@ -1457,14 +1561,33 @@
           }
         }
         if (a.kind==='boss') {
-          if (a.phase===1 && a.hp<=a.maxHp/2) {
+          if (a.bossKind==='smasher') {
+            if (a.phase===1 && a.hp<=a.maxHp*.65) {
+              a.phase=2; a.invuln=.9; a.broken=0; a.poise=a.poiseMax
+              a.attack=a.windup=a.pattern=a.stun=0; this.projectiles.length=0
+              this.warn(a,'quake',.95,[ellipse(a.x,a.y,230,126)],this.rift ? RIFT.damage.bossQuake : 18,h)
+              this.emit('phase',a,{phase:2,bossKind:'smasher'},p)
+            } else if (a.phase===2 && a.hp<=a.maxHp*.32) {
+              a.phase=3; a.attack=a.windup=a.pattern=0; this.projectiles.length=0
+              if (this.forgaveRedheart) {
+                const diceBlast=Math.round(a.maxHp*.14)
+                a.hp=Math.max(1,a.hp-diceBlast)
+                a.poise=0; a.broken=4.2; a.stun=4.2; a.react='down'
+                this.emit('phase',a,{phase:3,bossKind:'smasher',redheart:true,blast:diceBlast},p)
+              } else {
+                a.invuln=.8; a.poise=a.poiseMax
+                this.warn(a,'quake',.85,[ellipse(a.x,a.y,240,130)],this.rift ? RIFT.damage.bossQuake : 20,h)
+                this.emit('phase',a,{phase:3,bossKind:'smasher',redheart:false},p)
+              }
+            }
+          } else if (a.phase===1 && a.hp<=a.maxHp/2) {
             a.phase=2
             a.invuln=.82
             a.broken=0; a.poise=a.poiseMax
             a.attack=a.windup=a.pattern=a.stun=0
             this.projectiles.length=0
             this.warn(a,'quake',.98,[ellipse(a.x,a.y,216,119)],this.rift ? RIFT.damage.bossQuake : 17,h)
-            this.emit('phase',a,{phase:2},p)
+            this.emit('phase',a,{phase:2,bossKind:a.bossKind||'zero'},p)
           }
         } else if (!a.dummy && !justBroke && !(a.broken>0)) {
           a.hitStreak=(a.streakTimer>0 ? a.hitStreak : 0)+1
@@ -1574,7 +1697,7 @@
       }
       const hadShield=h.shield>0
       const wasDrinking=h.action?.type==='flask'
-      amount=Math.round(amount*(p.chips.has('armor') ? .75 :1)*(p.role==='tank' ? .7 :1)*(this.rift && p.chips.has('infinite') ? RIFT.chips.infiniteVuln :1))
+      amount=Math.round(amount*(h.defScale||1)*(p.chips.has('armor') ? .75 :1)*(p.role==='tank' ? .7 :1)*(this.rift && p.chips.has('infinite') ? RIFT.chips.infiniteVuln :1))
       const absorbed=Math.min(amount,h.shield)
       h.shield-=absorbed
       amount=Math.min(h.hp,amount-absorbed)
@@ -1688,12 +1811,28 @@
     }
 
     stationMaster(a,t,x,y,h) {
-      const hot = a.phase === 2
+      const hot = a.phase >= 2
+      const bk = a.bossKind || 'zero'
+      const speedMult = bk==='hummingbird' ? 1.38 : bk==='twins' ? 1.18 : bk==='smasher' && a.phase>=2 ? 1.24 : 1
       if (a.cooldown > 0) {
-        if (a.cooldown < .38 && (x>160 || y>60)) this.seek(a,h,t,hot?210:156,90)
+        if (a.cooldown < .38 && (x>160 || y>60)) this.seek(a,h,t,(hot?210:156)*speedMult,90)
         return
       }
       const pattern = a.pattern++ % 4
+      if (bk==='hummingbird') {
+        if (pattern===1 || pattern===3) {
+          this.rush(a,h,clamp(x+190,320,620),56,hot?.56:.68,this.rift?RIFT.damage.bossRush:14)
+        } else {
+          this.warn(a,'fan',hot?.64:.78,[ellipse(h.x,h.y,62,38)],this.rift?RIFT.damage.bossFan:9,h)
+        }
+        return
+      }
+      if (bk==='blackwall' && (pattern===1 || pattern===2)) {
+        const marks=[ellipse(h.x,h.y,95,60), ellipse(clamp(h.x+210,120,this.width-120),h.y-35,90,56), ellipse(clamp(h.x-210,120,this.width-120),h.y+35,90,56)]
+        if (hot) marks.push(ellipse(clamp(a.x+a.dir*360,120,this.width-120),h.y,94,64))
+        this.warn(a,'mines',hot?.72:.92,marks,this.rift?RIFT.damage.bossMines:14,h)
+        return
+      }
       if (pattern === 2) {
         const marks = [ellipse(h.x,h.y,93,60)]
         const side = h.x < this.width*.5 ? 1 : -1

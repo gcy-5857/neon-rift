@@ -8,12 +8,16 @@
     lab:['02','紧急维修间','一张检修单上写着“乘客记忆接入电网”。'],
     core:['03','记忆库','站长　“末班车已停运。请勿靠近乘客。”']
   }
-  for(const key of [...Object.keys(stages),'portraits']){
+  for(const key of [...Object.keys(stages),'watson','pacifica','tower','badlands','portraits']){
     const img=new Image()
     img.src=`assets/${key}.jpg`
     maps[key]=img
   }
   stages.practice=['00','模拟训练场','']
+  stages.watson=['W','沃森夜市','霓虹与拉面摊交织的雨夜街巷']
+  stages.pacifica=['P','太平洲','废弃海滨与地下霓虹赌场']
+  stages.tower=['T','荒坂塔','黑红防火墙与地下 47 层禁区']
+  stages.badlands=['B','城郊荒原','夜之城外围的游牧民公路']
   maps.practice=maps.lab
   const heights={hero:110,guard:116,drone:121,hound:75,boss:196}
   const rnd=(a,b)=>a+Math.random()*(b-a)
@@ -483,6 +487,8 @@
       this.room=run.room
       this.node=run.node||null
       this.mapRef=run.map||null
+      this.worldZone=run.worldZone||null
+      this.worldState=run.worldState||null
       this.nearPrompt=''
       this.camX=0
       this.camInit=false
@@ -540,9 +546,24 @@
           add(.52)
           this.particles(x,y-48,18,cyan)
           break
-        case 'phase':
-          this.message('站长过载','离开震波范围，准备躲避扇形弹幕',2.1,'#ff7284')
-          this.shake=8;this.particles(x,y-94,55,red)
+        case 'phase':{
+          if(e.bossKind==='smasher'){
+            if(e.phase===2) this.message('重锤过载 · II','全义体形态展开！注意震地冲击与扇形火箭',2.6,'#ff5872')
+            else if(e.phase===3&&e.redheart) this.message('红桃回归 · 骰子 6！','重锤核心护甲已被炸穿！立刻靠近按攻击处决！',3.2,yellow)
+            else this.message('重锤终极过载 · III','孤军死战——躲开全域震波！',2.6,red)
+          }else{
+            this.message('首领过载','离开震波范围，准备躲避扇形弹幕',2.1,'#ff7284')
+          }
+          this.shake=10;this.particles(x,y-94,55,red)
+          break
+        }
+        case 'crate_break':
+          this.sound('hit',{rate:.82})
+          this.particles(x,y-24,18,'#d4a259',e.dir||1,'mech')
+          break
+        case 'swap':
+          this.sound('select',{rate:1.25})
+          this.message('切换武器',e.name||'',1.1,cyan)
           break
         case 'luck':add(.72);break
         case 'beam':{
@@ -733,7 +754,8 @@
     }
     background(ctx,b){
       const W=b?.width||1280
-      const pic=maps[this.room]
+      const bgKey=this.worldZone?.bg||this.room
+      const pic=(maps[bgKey]?.naturalWidth?maps[bgKey]:maps[this.room])||maps.gate
       if(pic.naturalWidth){
         ctx.drawImage(pic,-3,-3,1286,726)
         if(W>1280){
@@ -791,6 +813,53 @@
       }
     }
     drawExits(ctx,b){
+      const zone=this.worldZone
+      if(zone&&typeof OpenWorld!=='undefined'){
+        const unlocked=!b.enemies.length
+        const posMap=OpenWorld.exitPositions(zone)
+        const pulse=.62+.38*Math.sin(this.time*5)
+        const arrows={W:'«',E:'»',N:'▲',S:'▼'}
+        for(const [dir,targetId] of Object.entries(zone.exits||{})){
+          const pos=posMap[dir], target=OpenWorld.getZone(targetId)
+          if(!pos||!target)continue
+          const tone=unlocked?(target.safe?'#64ffc0':target.bossKind?'#e6394c':'#f0c446'):'#e6394c'
+          ctx.save()
+          if(dir==='W'||dir==='E'){
+            const grad=ctx.createLinearGradient(dir==='W'?0:b.width,0,dir==='W'?110:b.width-110,0)
+            grad.addColorStop(0,unlocked?tone+'55':'#e6394c26')
+            grad.addColorStop(1,tone+'00')
+            rect(ctx,dir==='W'?0:b.width-110,415,110,235,grad)
+            ellipse(ctx,pos.x,pos.y,38,84,unlocked?tone+'22':'#e6394c14')
+            ellipse(ctx,pos.x,pos.y,38,84,tone+(unlocked?'cc':'55'),unlocked?2.4:1.4)
+            text(ctx,arrows[dir],pos.x+(dir==='E'?1:-1)*Math.sin(this.time*6)*6,pos.y-4,34,tone,'center')
+            const tagX=dir==='W'?118:b.width-118
+            const label=unlocked?target.name:'清场解锁'
+            const w=label.length*13+24
+            rect(ctx,tagX-w/2,pos.y-88,w,26,'#090a0ee6');rect(ctx,tagX-w/2,pos.y-88,3,26,tone)
+            text(ctx,label,tagX+2,pos.y-75,13,unlocked?white:'#ff8496','center')
+          }else if(dir==='N'){
+            rect(ctx,pos.x-54,322,108,96,'#090a0ee0')
+            ctx.strokeStyle=tone+(unlocked?'cc':'66');ctx.lineWidth=unlocked?2.5:1.5
+            ctx.strokeRect(pos.x-54,322,108,96)
+            if(unlocked){glow(ctx,pos.x,370,68,tone+'36');text(ctx,'▲',pos.x,362-Math.sin(this.time*5)*4,24,tone,'center')}
+            else text(ctx,'封锁',pos.x,370,14,'#ff6e84','center')
+            const w=target.name.length*13+24
+            rect(ctx,pos.x-w/2,292,w,24,'#090a0ee8');rect(ctx,pos.x-w/2,292,3,24,tone)
+            text(ctx,target.name,pos.x+2,304,13,unlocked?white:'#a8a39a','center')
+            ellipse(ctx,pos.x,pos.y,58,14,tone+(unlocked?'44':'18'))
+            if(unlocked)ellipse(ctx,pos.x,pos.y,58*pulse,14*pulse,tone,1.8)
+          }else if(dir==='S'){
+            ellipse(ctx,pos.x,pos.y,68,15,tone+(unlocked?'38':'16'))
+            if(unlocked)ellipse(ctx,pos.x,pos.y,68*pulse,15*pulse,tone,2)
+            const label=unlocked?`▼ ${target.name}`:'封锁中'
+            const w=label.length*13+24
+            rect(ctx,pos.x-w/2,pos.y-36,w,24,'#090a0ee8');rect(ctx,pos.x-w/2,pos.y-36,3,24,tone)
+            text(ctx,label,pos.x+2,pos.y-24,13,unlocked?white:'#ff8496','center')
+          }
+          ctx.restore()
+        }
+        return
+      }
       if(!this.node||!this.mapRef||typeof StationMap==='undefined')return
       const unlocked=!b.enemies.length
       const posMap=StationMap.exitPositions(this.node)
@@ -842,6 +911,110 @@
           rect(ctx,pos.x-w/2,pos.y-36,3,24,tone)
           text(ctx,label,pos.x+2,pos.y-24,13,unlocked?white:'#ff8496','center')
         }
+        ctx.restore()
+      }
+    }
+    drawWorldObjects(ctx,b){
+      const zone=this.worldZone, ws=this.worldState
+      if(!zone||!ws)return
+      // 1. Metro Fast-Travel / Bonfire Terminal
+      const mt=OpenWorld.metroTerminalPos(zone)
+      if(mt){
+        ctx.save();ctx.translate(mt.x,mt.y)
+        const p=.84+.16*Math.sin(this.time*4.5)
+        glow(ctx,0,-48,74*p,'#45eaff36')
+        ellipse(ctx,0,8,52,14,'#45eaff28');ellipse(ctx,0,8,52*p,14*p,'#45eaffaa',1.8)
+        rect(ctx,-30,-78,60,78,'#10131d');ctx.strokeStyle='#45eaff';ctx.lineWidth=2;ctx.strokeRect(-30,-78,60,78)
+        rect(ctx,-22,-68,44,24,'#0b2130');text(ctx,'M 07',0,-56,14,'#45eaff','center',true)
+        rect(ctx,-18,-36,36,4,'#f0c446');rect(ctx,-18,-26,28,3,'#64ffc0')
+        const lbl=`${this.touch?'点交互':'E'} 地铁休息/传送`
+        const w=lbl.length*13+22
+        rect(ctx,-w/2,-108,w,24,'#090a0ee8');rect(ctx,-w/2,-108,3,24,'#45eaff')
+        text(ctx,lbl,2,-96,12,white,'center')
+        ctx.restore()
+      }
+      // 2. Chests
+      for(const ch of (zone.chests||[])){
+        const opened=ws.openedChests?.includes(ch.id)
+        const tone=opened?'#505460':(RPG?.TIERS?.[ch.tier]?.color||yellow)
+        ctx.save();ctx.translate(ch.x,ch.y)
+        ellipse(ctx,0,6,42,12,opened?'#090a0e66':tone+'33')
+        if(!opened)glow(ctx,0,-26,54,tone+'38')
+        rect(ctx,-26,-38,52,38,'#141722');ctx.strokeStyle=tone;ctx.lineWidth=2;ctx.strokeRect(-26,-38,52,38)
+        rect(ctx,-26,-26,52,5,tone);rect(ctx,-6,-29,12,12,opened?'#2a2d3a':yellow)
+        const lbl=opened?'已开启':`${this.touch?'点交互':'E'} 物资箱`
+        const w=lbl.length*12+20
+        rect(ctx,-w/2,-66,w,22,'#090a0ee6');rect(ctx,-w/2,-66,3,22,tone)
+        text(ctx,lbl,2,-55,12,opened?'#8c919c':white,'center')
+        ctx.restore()
+      }
+      // 3. Harvest Material Nodes
+      for(const nd of (zone.nodes||[])){
+        const harvested=ws.harvestedNodes?.includes(nd.id)
+        if(harvested)continue
+        const mat=RPG?.findMat?.(nd.mat)||{name:'材料',tier:'common'}
+        const tone=RPG?.TIERS?.[mat.tier]?.color||cyan
+        ctx.save();ctx.translate(nd.x,nd.y)
+        glow(ctx,0,-18,40,tone+'44')
+        poly(ctx,[-14,0,-6,-32,4,-26,12,-36,16,0],tone)
+        const lbl=`${this.touch?'点交互':'E'} 采集·${mat.name}`
+        const w=lbl.length*12+18
+        rect(ctx,-w/2,-58,w,20,'#090a0ee6');rect(ctx,-w/2,-58,3,20,tone)
+        text(ctx,lbl,2,-48,11,white,'center')
+        ctx.restore()
+      }
+      // 4. Breakable Crates
+      for(const c of (b.crates||[])){
+        if(c.broken)continue
+        ctx.save();ctx.translate(c.x,c.y)
+        ellipse(ctx,0,4,26,8,'#04060d99')
+        rect(ctx,-20,-34,40,34,'#2b221a');ctx.strokeStyle='#b8894f';ctx.lineWidth=2;ctx.strokeRect(-20,-34,40,34)
+        rect(ctx,-16,-20,32,4,'#d4a259')
+        ctx.restore()
+      }
+      // 5. Soulslike Corpse Eddy Drop
+      const cp=ws.corpse
+      if(cp&&cp.zoneId===zone.id){
+        ctx.save();ctx.translate(cp.x,cp.y)
+        const p=.75+.25*Math.sin(this.time*7)
+        glow(ctx,0,-34,64*p,'#f0c44655')
+        ellipse(ctx,0,4,36*p,11*p,yellow,2.2)
+        poly(ctx,[0,-62,14,-34,0,-14,-14,-34],'#f0c446cc')
+        const lbl=`${this.touch?'点交互':'E'} 拾回 ${cp.amount} €$`
+        const w=lbl.length*12+22
+        rect(ctx,-w/2,-88,w,24,'#221908ee');rect(ctx,-w/2,-88,3,24,yellow)
+        text(ctx,lbl,2,-76,12,yellow,'center',true)
+        ctx.restore()
+      }
+      // 6. Interactive NPCs (Shops, Story Timeline, Casual Stations, Story Characters)
+      const npcRoles={
+        shop_bar:'tank', shop_work:'engineer', shop_clinic:'medic', shop_guns:'gunner',
+        shop_bm:'gambler', casual_dice:'gambler', casual_bj:'gambler', casual_ramen:'medic',
+        casual_fish:'ninja'
+      }
+      for(const npc of (zone.npcs||[])){
+        const tone=npc.tone||yellow
+        const isTerminal=npc.kind==='timeline'||npc.id==='shop_gate77'||npc.id==='npc_zero_note'||npc.id==='npc_moon_view'
+        ctx.save();ctx.translate(npc.x,npc.y)
+        ellipse(ctx,0,4,36,10,'#04060d99')
+        ellipse(ctx,0,4,32,9,tone+'88',1.6)
+        if(isTerminal){
+          glow(ctx,0,-46,56,tone+'28')
+          rect(ctx,-22,-80,44,80,'#11141e');ctx.strokeStyle=tone;ctx.lineWidth=1.8;ctx.strokeRect(-22,-80,44,80)
+          rect(ctx,-16,-70,32,26,'#09141d');rect(ctx,-12,-62,24,3,tone);rect(ctx,-12,-54,18,3,'#cfc9bf')
+          rect(ctx,-12,-34,24,4,tone+'88')
+        }else{
+          const roleId=npc.speaker&&Battle.roles.some(r=>r.id===npc.speaker)?npc.speaker:(npcRoles[npc.id]||'ronin')
+          const roleObj=Battle.roles.find(r=>r.id===roleId)||Battle.roles[0]
+          const actor={kind:'hero',role:roleObj.id,weapon:roleObj.weapon,dir:npc.x>900?-1:1,moving:false,attack:0,windup:0,hurt:0,relaxed:true}
+          ctx.save();ctx.scale(.94,.94);drawActor(ctx,actor,this.time+npc.x*.01);ctx.restore()
+          const bob=Math.sin(this.time*4.5+npc.x*.02)*3
+          poly(ctx,[0,-106+bob,6,-99+bob,0,-92+bob,-6,-99+bob],tone)
+        }
+        const lbl=`${this.touch?'点交互':'E'} ${npc.name}`
+        const w=lbl.length*13+22
+        rect(ctx,-w/2,-132,w,25,'#090a0eee');rect(ctx,-w/2,-132,3,25,tone)
+        text(ctx,lbl,2,-120,12,white,'center')
         ctx.restore()
       }
     }
@@ -1082,30 +1255,47 @@
           x+=w+5
         }
       }
-      poly(ctx,[963,24,1189,24,1189,98,980,98,963,81],shade)
-      if(rift){
-        rect(ctx,1185,24,4,74,red)
-        rect(ctx,1115,103,74,23,'#3a0b19eb')
-        text(ctx,'断层难度',1152,115,12,'#ff6e84','center')
-      }
-      if(this.node&&this.mapRef){
-        const prog=StationMap.progress(this.mapRef)
-        text(ctx,`${prog.visited}/${prog.total}`,980,51,21,rift?red:yellow,'left',true)
-        text(ctx,this.node.name,1171,49,19,white,'right')
-        const sub=this.node.kind==='boss'?'击败机械站长':
-          b.enemies.length?`剩余 ${b.enemies.length} 名敌人`:'已肃清 · 走发光门探索'
-        text(ctx,sub,1171,79,14,b.enemies.length?'#b8d2e8':'#64ffc0','right')
+      if(this.worldZone&&this.worldState){
+        const hy=this.touch?104:86
+        const dist=OpenWorld.getDistrict(this.worldZone.district)
+        poly(ctx,[963,hy,1250,hy,1250,hy+66,980,hy+66,963,hy+49],shade)
+        rect(ctx,1246,hy,4,66,dist.color||yellow)
+        text(ctx,dist.name,978,hy+21,15,dist.color||yellow,'left',true)
+        text(ctx,this.worldZone.name,1234,hy+21,16,white,'right')
+        const sub=b.enemies.length?`剩余 ${b.enemies.length} 名敌人`:this.worldZone.safe?'安全区 · 自由探索与补给':'已肃清 · 走发光通道探索'
+        text(ctx,sub,1234,hy+47,13,b.enemies.length?'#b8d2e8':'#64ffc0','right')
+        rect(ctx,963,hy+71,287,25,'#0a0c12ea');rect(ctx,963,hy+71,3,25,yellow)
+        text(ctx,`€$ ${this.worldState.eddies||0}`,976,hy+84,13,yellow,'left',true)
+        text(ctx,`针剂 ${this.worldState.stims||0}/${this.worldState.maxStims||3} · ${this.touch?'右上角背包':'B背包 / M地图'}`,1240,hy+84,12,'#cfc9bf','right')
       }else{
-        text(ctx,no,985,51,26,rift?red:yellow,'left',true)
-        text(ctx,name,1169,49,20,white,'right')
-        text(ctx,this.room==='core'?'击败机械站长':`第 ${b.wave} / ${b.waves} 波　·　剩余 ${b.enemies.length}`,1169,79,15,'#b8d2e8','right')
+        poly(ctx,[963,24,1189,24,1189,98,980,98,963,81],shade)
+        if(rift){
+          rect(ctx,1185,24,4,74,red)
+          rect(ctx,1115,103,74,23,'#3a0b19eb')
+          text(ctx,'断层难度',1152,115,12,'#ff6e84','center')
+        }
+        if(this.node&&this.mapRef){
+          const prog=StationMap.progress(this.mapRef)
+          text(ctx,`${prog.visited}/${prog.total}`,980,51,21,rift?red:yellow,'left',true)
+          text(ctx,this.node.name,1171,49,19,white,'right')
+          const sub=this.node.kind==='boss'?'击败机械站长':
+            b.enemies.length?`剩余 ${b.enemies.length} 名敌人`:'已肃清 · 走发光门探索'
+          text(ctx,sub,1171,79,14,b.enemies.length?'#b8d2e8':'#64ffc0','right')
+        }else{
+          text(ctx,no,985,51,26,rift?red:yellow,'left',true)
+          text(ctx,name,1169,49,20,white,'right')
+          text(ctx,this.room==='core'?'击败机械站长':`第 ${b.wave} / ${b.waves} 波　·　剩余 ${b.enemies.length}`,1169,79,15,'#b8d2e8','right')
+        }
       }
       const boss=b.enemies.find(e=>e.kind==='boss')
       if(boss){
+        const rawBossName=boss.bossName||'机械站长  /  零点'
+        const bossTitle=typeof Story!=='undefined'?Story.text(rawBossName,!!this.db.useAliasNames):rawBossName
+        const phLabel=boss.broken>0?'已破韧 · 可处决':boss.invuln?'护盾开启':boss.phase===3?'终极过载 III':boss.phase===2?'过载  II':'阶段  I'
         poly(ctx,[415,24,865,24,865,80,851,94,429,94,415,80],shade)
-        text(ctx,'机械站长  /  零点',435,45,17)
-        text(ctx,boss.broken>0?'已破韧 · 可处决':boss.invuln?'护盾开启':boss.phase===2?'过载  II':'阶段  I',844,45,16,boss.broken>0?yellow:'#ff8296','right')
-        bar(ctx,436,64,408,10,boss.hp/boss.maxHp,red,2)
+        text(ctx,bossTitle,435,45,17)
+        text(ctx,phLabel,844,45,16,boss.broken>0?yellow:'#ff8296','right')
+        bar(ctx,436,64,408,10,boss.hp/boss.maxHp,red,boss.bossKind==='smasher'?3:2)
         if(boss.poiseMax>0){
           const pr=boss.broken>0?0:clamp(boss.poise/boss.poiseMax)
           rect(ctx,436,80,408,4,'#182130')
@@ -1224,6 +1414,7 @@
       this.background(ctx,b)
       this.drawExits(ctx,b)
       this.drawProp(ctx)
+      this.drawWorldObjects(ctx,b)
       const actors=[...b.enemies,...b.players.map(p=>p.hero)].sort((a,c)=>a.y-c.y)
       for(const a of actors){
         const width=a.kind==='boss'?91:a.kind==='hound'?54:38

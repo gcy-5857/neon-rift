@@ -13,7 +13,7 @@
   const sample = list=>list[Math.floor(Math.random()*list.length)]
   const clock = seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>('0'+n).slice(-2)).join(':')
   const defaults = {runs:0,wins:0,record:0,fastest:0,seen:[],endings:[],routes:[],save:null,
-    riftWins:0,riftFastest:0,riftLeastDeaths:null,
+    riftWins:0,riftFastest:0,riftLeastDeaths:null,useAliasNames:false,
     music:40,fx:75,muted:false,shake:motion,rain:motion,damage:true}
   let db = {...defaults}, local = true, toastTimer
   try { db = {...defaults, ...JSON.parse(localStorage.getItem(storeKey))} }
@@ -29,7 +29,7 @@
   }
   function addOnce(list,val){ if(!list.includes(val)) list.push(val) }
   let run=db.save, page='', previous='home', battle, arena, cursor=0, choices=[], finished=0
-  let duo, camp, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
+  let duo, camp, rpgUI, draft=Loadout.preset('ronin'), editing, tab='role', contract='story'
   let weaponPool=null, weaponRerolls=0
   let mapExpanded=false, entryGrace=0, doorHold=0, clearDelay=0, battleSync=null, slowMo=0
   const maxHp = b => Battle.maxHpFor(b?.role)
@@ -111,6 +111,7 @@
     const toggleFS=document.fullscreenEnabled?util('full',fs?'退出全屏':'全屏',fs?'exit':'full'):''
     utilities.innerHTML=page==='practice'?util('retry-practice','重置训练','reload')+util('back','返回街机','close')
       :page==='coop'?util('match-menu','对局菜单','pause')
+      :page==='rpg-world'?util('rpg:bag:loadout','背包与装备 (B)','folder')+util('rpg:metro','大地图与地铁 (M)','signal')+util('rpg-swap','切换武器 (X)','sword')+util('home','返回酒吧','close')
       :page==='battle'?util('pause','暂停','pause')
       :page==='title'?util('mute',db.muted?'开启声音':'静音',db.muted?'mute':'sound')+toggleFS
       :page==='home'?util('settings','系统设置','gear')+util('mute',db.muted?'开启声音':'静音',db.muted?'mute':'sound')+toggleFS:''
@@ -132,22 +133,28 @@
     page=id
     $('#notice').textContent=''
     document.body.dataset.page=id
-    const inWorld=['practice','coop','match-menu','match-choices','match-result','pause','battle','abandon','loot','route','judgment','result'].includes(id)||
+    const inWorld=['practice','coop','match-menu','match-choices','match-result','pause','battle','rpg-world','abandon','loot','route','judgment','result'].includes(id)||
       (['settings','guide'].includes(id)&&previous==='pause')
     world.hidden=!inWorld
     $('#cover').hidden=inWorld
-    $('#touch').hidden=page!=='practice'&&page!=='battle'&&(page!=='coop'||duo.local)
+    $('#touch').hidden=page!=='practice'&&page!=='battle'&&page!=='rpg-world'&&(page!=='coop'||duo.local)
     const flaskBtn=$('[data-touch=flask]')
-    if(flaskBtn)flaskBtn.hidden=!(page==='battle'&&run?.contract==='rift')
+    if(flaskBtn){
+      flaskBtn.hidden=!((page==='battle'&&run?.contract==='rift')||page==='rpg-world')
+      if(page==='rpg-world'&&rpgUI){
+        const p=rpgUI.profile, qid=p.quickItem||'stim'
+        flaskBtn.textContent=qid==='stim'?`针剂 ${p.stims}`:`${RPG.findItem(qid).name.slice(0,2)} ${p.items[qid]||0}`
+      }
+    }
     const useBtn=$('[data-touch=use]')
     if(useBtn)useBtn.hidden=true
     const heavyBtn=$('[data-touch=heavy]')
     if(heavyBtn)heavyBtn.hidden=page!=='coop'
     const dashBtn=$('[data-touch=dash]')
     if(dashBtn)dashBtn.textContent=page==='coop'?'闪避':'闪防'
-    document.body.classList.toggle('modern-touch',page==='battle'||page==='practice')
-    if(page!=='battle'&&page!=='practice')slowMo=0
-    if(page==='battle'||page==='coop'||page==='practice')$('[data-touch=skill]').textContent='技能'
+    document.body.classList.toggle('modern-touch',page==='battle'||page==='practice'||page==='rpg-world')
+    if(page!=='battle'&&page!=='practice'&&page!=='rpg-world')slowMo=0
+    if(page==='battle'||page==='coop'||page==='practice'||page==='rpg-world')$('[data-touch=skill]').textContent='技能'
     const mm=$('#minimap')
     const showMap=page==='battle'&&!!run?.map
     if(mm){
@@ -167,18 +174,21 @@
     arena=battle=null
     run=db.save
     const saved=db.save
+    const storyProg=Story.ensureStory(db)
     const items=saved?[
       ['start','继续行动','自动存档 · '+roomLabel(saved),true],
-      ['enter-camp','进入余烬酒吧','武器工坊 · 调酒台 · 训练街机',false],
+      ['rpg:timeline','故事主线',`下一站，有人 · 已完成 ${storyProg.completed.length}/22 章`,false],
+      ['rpg:world:ember_plaza','自由探索大地图','7 大城区 · 商店强化 · 休闲玩法',false],
+      ['enter-camp','进入余烬酒吧','挑战委托 · 工坊 · 街机',false],
       ['duo','双人行动','同屏双人 / 局域网联机',false],
-      ['archive','行动档案',`通关 ${db.wins} · 信用点 ${db.credits}`,false],
-      ['settings','系统设置','音效 · 画面 · 操作',false]
+      ['archive','行动档案',`通关 ${db.wins} · 欧元 ${RPG.ensureProfile(db).eddies}`,false]
     ]:[
-      ['enter-camp','进入余烬酒吧','余烬酒吧 · 接取委托',true],
+      ['rpg:timeline','故事主线',`下一站，有人 · 22 章 / 5 结局`,true],
+      ['rpg:world:ember_plaza','自由探索大地图','7 大城区 · 商店强化 · 赌场夜钓',false],
+      ['enter-camp','进入余烬酒吧','挑战委托 · 训练街机 · 调酒台',false],
       ['duo','双人行动','同屏双人 / 局域网联机',false],
-      ['archive','行动档案',`通关 ${db.wins} · 信用点 ${db.credits}`,false],
-      ['guide','操作指南','招式说明 · 键位',false],
-      ['settings','系统设置','音效 · 画面',false]
+      ['archive','行动档案',`通关 ${db.wins} · 欧元 ${RPG.ensureProfile(db).eddies}`,false],
+      ['settings','系统设置','音效 · 画面 · 联动名称',false]
     ]
     show('title',`<div class="title-screen">
       <div class="title-art" aria-hidden="true"></div>
@@ -217,6 +227,7 @@
     arena=battle=null
     run=db.save
     titleCanvas=titleCtx=null
+    if(rpgUI){rpgUI.mode=null;rpgUI.chapter=null;rpgUI.fishActive=false}
     camp.home()
   }
   function practice(){
@@ -326,14 +337,16 @@
   }
   function fortune(){
     const f=Loot.fortunes[run.fortune]
+    const tarot=Story.TAROT[run.fortune]||Story.TAROT.base
     const r=find('role',run.role)
     const isRift=run.contract==='rift'
-    panel('fortune','CHAPTER 01　/　'+Camp.contracts[run.contract||'story'].name,'开局运势',`
+    panel('fortune','CHAPTER 01　/　'+Camp.contracts[run.contract||'story'].name,'米斯蒂塔罗占卜 · 开局运势',`
       <div class="brief">${briefing.replace('柒，','信使，')}</div>
       <div class="reveal grade ${f.tier}">
-        <span>${icon(run.fortune==='jackpot'?'trophy':'dice')}<strong>${f.name}</strong></span>
+        <span>${icon(run.fortune==='jackpot'?'trophy':'dice')}<strong>${tarot.card} · ${f.name}</strong></span>
         <b>出现概率 ${f.chance}%　·　${f.desc}</b>
       </div>
+      <p class="story">${Story.text(tarot.note,!!db.useAliasNames)}</p>
       <div class="drops">${run.chips.map(id=>`<article>${tag(id)}<small>${chip(id).desc}</small></article>`).join('')}</div>
       ${sets(run.chips)}
       ${isRift?'<p class="tip rift-tip">断层规则：敌人伤害剧增且普攻无法打断，通关不自动回血，部分传说与回复芯片已收紧；进入记忆库前自动激活检查点。</p>':''}
@@ -364,6 +377,12 @@
       <div class="files">${['air','corp'].map((id,i)=>`<article>${db.endings.includes(id)?
         `<b>${icon('signal')}${endings[id][0]}</b><p>${endings[id][1]}</p>`:
         `<b>${icon('lock')}未解密　/　0${i+1}</b><p>${['接通站台广播','完成公司的委托'][i]}后解锁</p>`}</article>`).join('')}</div>
+      <div class="line"><h3>第 48 节车厢 · 主线五结局</h3><small>已解锁　${Story.ensureStory(db).endings.length} / 5　·　夜隼清单 ${Story.ensureStory(db).bucket.length} / 18</small></div>
+      <div class="files">${Object.values(Story.ENDINGS).map(end=>{
+        const ok=Story.ensureStory(db).endings.includes(end.id)
+        return `<article>${ok?`<b>${icon('signal')}${Story.text(end.name,!!db.useAliasNames)}</b><p>${Story.text(end.summary,!!db.useAliasNames)}</p>`
+          :`<b>${icon('lock')}未解锁结局 · ${end.id}</b><p>${Story.text(end.tag,!!db.useAliasNames)}</p>`}</article>`
+      }).join('')}</div>
       <div class="line"><h3>芯片图鉴</h3><small>已装载　${db.seen.length} / ${chips.length}</small></div>
       <div class="catalog">${chips.map(c=>`<div class="grade ${c.tier} ${db.seen.includes(c.id)?'known':''}">${icon(c.id)}<span>${c.name}<small>${c.desc}</small></span></div>`).join('')}</div>
       <div class="line"><h3>联动套装</h3><small>同一人持有两枚时激活</small></div>
@@ -390,7 +409,7 @@
       <div class="footer">${btn('back','返回','back')}</div>`)
   }
   function settings(focus=0){
-    const labels={music:'背景音乐',fx:'动作音效',muted:'全局静音',shake:'战斗震动',rain:'雨幕特效',damage:'伤害数字'}
+    const labels={music:'背景音乐',fx:'动作音效',muted:'全局静音',shake:'战斗震动',rain:'雨幕特效',damage:'伤害数字',useAliasNames:'联动改用原创替换名（关闭为2077原名）'}
     panel('settings','SYSTEM CONFIG　/　07','系统设置',
       `<div class="setting-list">${Object.entries(labels).map(([key,label])=>`<div><b>${label}</b>${
         typeof db[key]==='boolean'?
@@ -774,6 +793,12 @@
     if(['contracts','arcade','bar'].includes(page))return home()
     if(page==='practice'||page==='calibrate'){arena=battle=null;return camp.arcade()}
     if(page==='fortune')return home()
+    if(rpgUI?.handles(page)){
+      if(page==='rpg-world') return home()
+      if(page==='rpg-dialogue') return rpgUI.openTimeline()
+      if(rpgUI.mode==='world') return rpgUI.enterWorldZone(rpgUI.zoneId,null,battle?.hero?.hp??null)
+      return home()
+    }
     if(duo.handles(page))return duo.back()
     if(page==='battle'){if(mapExpanded){mapExpanded=false;renderMinimap()}else pause()}
     else if(page==='pause') show('battle')
@@ -799,6 +824,8 @@
       case 'enter-camp':home();break
       case 'start':resume();break
       case 'camp':camp.handle(val,action.split(':')[2]);break
+      case 'rpg':rpgUI.handle(action.split(':').slice(1));break
+      case 'rpg-swap':if(page==='rpg-world'&&battle)rpgUI.swapWorldWeapon(battle);break
       case 'contract':quest(val);break
       case 'pick-weapon':{
         const r=find('role',camp.build.role)
@@ -940,11 +967,21 @@
       if(!e.repeat) back()
       e.preventDefault();return
     }
+    if(page==='rpg-casual'&&rpgUI.fishActive&&k==='Space'){
+      if(!e.repeat)rpgUI.reelFish()
+      e.preventDefault();return
+    }
+    if(page==='rpg-world'){
+      if(k==='KeyB'&&!e.repeat){rpgUI.openBag();e.preventDefault();return}
+      if(k==='KeyM'&&!e.repeat){rpgUI.openMetroMap();e.preventDefault();return}
+      if(k==='KeyX'&&!e.repeat&&battle){rpgUI.swapWorldWeapon(battle);e.preventDefault();return}
+      if(k==='KeyQ'&&!e.repeat&&battle){rpgUI.useQuickItem(battle,arena);e.preventDefault();return}
+    }
     if(page==='battle'&&k==='KeyM'&&run?.map){
       if(!e.repeat){mapExpanded=!mapExpanded;renderMinimap()}
       e.preventDefault();return
     }
-    if(page==='battle'||page==='coop'||page==='practice'){
+    if(page==='battle'||page==='rpg-world'||page==='coop'||page==='practice'){
       if(page==='coop'&&duo.local)return
       const map=page==='coop'?coopKeys:soloKeys
       if(!map[k])return
@@ -1020,16 +1057,18 @@
       return
     }
     if(page==='calibrate'&&camp.round<3)camp.update(now)
+    if(page==='rpg-casual')rpgUI.tickCasual(dt)
     if(duo.handles(page)&&page!=='coop')duo.tick(dt)
-    if(!['battle','coop','practice'].includes(page)||dt===0)return
+    if(!['battle','rpg-world','coop','practice'].includes(page)||dt===0)return
     if(page==='battle'&&mapExpanded){
       arena.render(battle,0)
       return
     }
-    const simDt=(page==='battle'||page==='practice')&&slowMo>0?dt*.28:dt
+    const simDt=(page==='battle'||page==='rpg-world'||page==='practice')&&slowMo>0?dt*.28:dt
     if(slowMo>0) slowMo=Math.max(0,slowMo-dt)
     if(page==='coop'||battle.status==='active'){
       const useTap=taps.has('use')
+      const flaskTap=taps.has('flask')
       const controls=page==='coop'?{
         x:down('right')-down('left')+joyX,y:down('down')-down('up')+joyY,
         attack:!!down('attack')||taps.has('attack'),dash:taps.has('dash'),skill:taps.has('skill'),
@@ -1041,11 +1080,21 @@
         jump:!!down('jump')||taps.has('jump'),
         guard:!!down('guard')||!!down('dash')||taps.has('guard')||taps.has('dash'),
         skill:taps.has('skill'),
-        flask:taps.has('flask')
+        flask:page==='rpg-world'?false:flaskTap
       }
       taps.clear()
       if(page==='coop')return duo.tick(dt,controls)
+      if(page==='rpg-world'&&flaskTap){
+        rpgUI.useQuickItem(battle,arena)
+        const fb=$('[data-touch=flask]')
+        if(fb){const p=rpgUI.profile, qid=p.quickItem||'stim'; fb.textContent=qid==='stim'?`针剂 ${p.stims}`:`${RPG.findItem(qid).name.slice(0,2)} ${p.items[qid]||0}`}
+      }
       battle.step(simDt,controls)
+      if(page==='rpg-world'){
+        if(rpgUI.tickWorld(dt,controls,useTap,battle,arena)) return
+        arena.render(battle,simDt)
+        return
+      }
       if(page==='battle'&&battle.difficulty==='rift'){
         const fb=$('[data-touch=flask]')
         if(fb)fb.textContent='修复 '+battle.hero.flasks
@@ -1135,8 +1184,26 @@
     }else finished+=dt
     if(page==='practice')camp.certify(arena.training)
     arena.render(battle,simDt)
-    if(finished>.75)endRoom()
+    if(finished>.75){
+      if(page==='rpg-world'){ rpgUI.tickWorld(dt,{},false,battle,arena); return }
+      endRoom()
+    }
   }
+  function startRpgBattle(runCfg,battleOpts){
+    arena=new Arena($('#field'),runCfg,db,sfx,touch)
+    battle=new Battle({...runCfg,...battleOpts,onEvent:e=>{
+      arena.event(e)
+      if(e.type==='parry') slowMo=Math.max(slowMo,.24)
+      else if(e.type==='execute') slowMo=Math.max(slowMo,.32)
+      else if(e.type==='echo') slowMo=Math.max(slowMo,.2)
+      else if(e.type==='kill'&&e.target==='boss') slowMo=Math.max(slowMo,.55)
+      rpgUI.onBattleEvent(e,battle,arena)
+    }})
+    finished=0; slowMo=0
+    show('rpg-world')
+    arena.render(battle,0)
+  }
+  rpgUI=new RpgUI({db,persist,show,panel,btn,notice,sfx,touch,startBattle:startRpgBattle,getHeroHp:()=>battle?.hero?.hp??null})
   camp=new Camp({show,panel,btn,editor,goHome:home,act,train:practice,db,persist,touch,motion,rooms,notice,getPage:()=>page})
   duo=new Duo({panel,show,btn,editor,home:()=>previous==='title'?title():home(),notice,sfx,db,persist,rooms,endings,clock,touch,screen,addOnce,getPage:()=>page})
   const invite=new URLSearchParams(location.search).get('room')
